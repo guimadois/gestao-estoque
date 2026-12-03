@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 export const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
 
 export type Papel = 'admin' | 'dono' | 'vendedor' | 'leitor'
-export type Perfil = { id: string; nome: string; papel: Papel; ativo: boolean }
+export type Perfil = { id: string; nome: string; papel: Papel; ativo: boolean; trocar_senha?: boolean }
 export type Loja = { nome: string; cor: string; logo: string | null }
 export type Produto = {
   id: string; nome: string; marca: string; categoria: string; colecao: string; cor: string; tamanho: string

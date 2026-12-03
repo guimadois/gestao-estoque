@@ -1,14 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
 import { baixar, enviarFoto, hoje, msgErro, PAPEIS, rpc, sb, type Papel, type Perfil } from './lib'
-import { Campo, Janela, Titulo, useApp } from './ui'
+import { CamposSenha, gravarSenha, texto } from './Entrar'
+import { Campo, Janela, parar, Titulo, useApp } from './ui'
 
 export function Ajustes() {
   const { perfil, dono } = useApp()
+  const [senha, setSenha] = useState(false)
   return <>
     <Titulo grupo="Gestão">{dono ? 'Ajustes' : 'Conta'}</Titulo>
     <div className="quadros">{dono && <><Equipe /><LojaForm /><Copia /></>}
-      <section><h2>Sua conta</h2><p>{perfil.nome}, {PAPEIS[perfil.papel].toLowerCase()}</p><button onClick={() => sb.auth.signOut()}>Sair</button></section></div>
+      <section><h2>Sua conta</h2><p>{perfil.nome}, {PAPEIS[perfil.papel].toLowerCase()}</p><div className="linha"><button onClick={() => setSenha(true)}>Trocar senha</button><button onClick={() => sb.auth.signOut()}>Sair</button></div></section></div>
+    {senha && <TrocarSenha fechar={() => setSenha(false)} />}
   </>
+}
+
+function TrocarSenha({ fechar }: { fechar: () => void }) {
+  const { avisar } = useApp()
+  const [atual, setAtual] = useState(''), [senha, setSenha] = useState(''), [repetir, setRepetir] = useState('')
+  async function salvar() {
+    const { data } = await sb.auth.getSession()
+    // Entrar de novo confirma que quem está na tela sabe a senha atual.
+    const { error } = await sb.auth.signInWithPassword({ email: data.session?.user.email || '', password: atual })
+    if (error) parar(error.code === 'invalid_credentials' ? 'A senha atual está incorreta.' : texto(error))
+    const erro = await gravarSenha(senha, repetir)
+    if (erro) parar(erro)
+    avisar('Senha trocada'); fechar()
+  }
+  return <Janela titulo="Trocar senha" botao="Trocar senha" fechar={fechar} salvar={salvar}>
+    <Campo label="Senha atual"><input type="password" value={atual} onChange={e => setAtual(e.target.value)} autoComplete="current-password" /></Campo>
+    <CamposSenha {...{ senha, setSenha, repetir, setRepetir }} /></Janela>
 }
 
 function Equipe() {

@@ -10,6 +10,7 @@ const ESTRAGOS = [
   ['reenvio vende de novo', 'public.registrar_venda', 'if exists (select 1 from public.vendas where id = p_id) then return p_id; end if;', '', /not ok .*não repete no reenvio/],
   ['vendedor vê o lucro', 'public.relatorio', `v_dono := privado.papel() = 'dono'`, 'v_dono := true', /not ok .*nem vê custos/],
   ['vendedor dá entrada', 'public.registrar_movimento', `perform privado.exigir('dono');`, 'null;', /not ok .*não faz tarefas do dono/],
+  ['senha provisória dá acesso', 'privado.papel', ' and not trocar_senha', '', /not ok .*senha provisória/],
   ['dono mexe no admin', 'public.salvar_perfil', ` and papel <> 'admin'`, '', /not ok .*ninguém vê, muda nem cria admin/],
   ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
 ]

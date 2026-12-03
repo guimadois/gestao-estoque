@@ -43,7 +43,7 @@ export default function App() {
   const uid = sessao?.user.id
   const lerPerfil = useCallback(async () => {
     if (!uid) { setPerfil(undefined); return }
-    const { data, error } = await sb.from('perfis').select('id,nome,papel,ativo').eq('id', uid).maybeSingle()
+    const { data, error } = await sb.from('perfis').select('id,nome,papel,ativo,trocar_senha').eq('id', uid).maybeSingle()
     setErroPerfil(!!error)
     if (!error) setPerfil(data)
   }, [uid])
@@ -51,9 +51,10 @@ export default function App() {
 
   if (sessao === undefined) return <div className="tela">Carregando…</div>
   if (!sessao) return <Entrar loja={loja} />
-  if (recuperar) return <NovaSenha loja={loja} pronto={() => setRecuperar(false)} />
+  if (recuperar) return <NovaSenha loja={loja} pronto={() => { setRecuperar(false); setPerfil(undefined); lerPerfil() }} />
   if (erroPerfil) return <div className="tela"><p>Não foi possível conectar. Verifique a internet.</p><button className="forte" onClick={lerPerfil}>Tentar de novo</button></div>
   if (perfil === undefined) return <div className="tela">Carregando…</div>
+  if (perfil?.trocar_senha) return <NovaSenha loja={loja} primeira pronto={lerPerfil} />
   if (!perfil?.ativo) return (
     <div className="tela"><h1>Falta liberar seu acesso</h1><p>Sua conta foi criada. Peça para a pessoa dona da loja aprovar em Ajustes, na parte Equipe.</p>
       <div className="linha"><button className="forte" onClick={lerPerfil}>Já fui aprovado</button><button onClick={() => sb.auth.signOut()}>Sair</button></div></div>

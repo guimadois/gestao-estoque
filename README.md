@@ -6,6 +6,8 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 - Banco: `supabase/migrations/`.
 - Primeira pessoa dona: crie a conta no app, confirme o e-mail e rode no editor SQL do Supabase:
   `select privado.tornar_dono('email@exemplo.com');`
+- Conta para a equipe: crie em Authentication > Users com senha provisória e Auto Confirm User. No primeiro
+  acesso, o app obriga a trocar a senha. Depois, libere a pessoa em Ajustes > Equipe.
 - Quem mantém o sistema pode ser admin: acesso total, escondido da equipe. Rode no editor SQL:
   `select privado.tornar_admin('email@exemplo.com');`
 - Em Authentication > URL Configuration, coloque o endereço do site em Site URL e Redirect URLs.

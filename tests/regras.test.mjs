@@ -58,7 +58,7 @@ const rel = async (s, quem = 'dono') => (await s.como(quem, `select relatorio(${
 before(async () => {
   for (const [nome, id] of Object.entries(U)) {
     await pool.query(`insert into auth.users (id, instance_id, aud, role, email) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2)`, [id, `${nome}-${id}@example.test`])
-    if (nome !== 'pendente') await pool.query('update perfis set papel=$2, ativo=true where id=$1', [id, nome === 'mantenedor' ? 'admin' : nome])
+    if (nome !== 'pendente') await pool.query('update perfis set papel=$2, ativo=true, trocar_senha=false where id=$1', [id, nome === 'mantenedor' ? 'admin' : nome])
   }
 })
 after(() => pool.end())
@@ -121,6 +121,30 @@ test('leitor só consulta e não vê clientes', () => sessao(async s => {
 test('a loja nunca fica sem dono', () => sessao(async s => {
   await s.nega('dono', /ao menos uma pessoa dona/, 'select salvar_perfil($1,$2,$3,true)', [U.dono, 'D', 'leitor'])
   await s.nega('dono', /ao menos uma pessoa dona/, 'select salvar_perfil($1,$2,$3,false)', [U.dono, 'D', 'dono'])
+}))
+
+test('senha provisória: sem acesso até a pessoa trocar', () => sessao(async s => {
+  const nova = async meta => {
+    const id = uuid()
+    await s.como('admin', `insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_user_meta_data) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, 'a', $3)`, [id, `${id}@example.test`, meta])
+    return (await s.como('admin', `update perfis set papel='dono', ativo=true where id=$1 returning id, trocar_senha`, [id]))[0]
+  }
+  assert.equal((await nova({ nome: 'Pelo app' })).trocar_senha, false)
+  for (const meta of [null, {}, { nome: ' ' }]) assert.equal((await nova(meta)).trocar_senha, true)
+  await pecas(s)
+  U.provisoria = (await nova({})).id
+  try {
+    await s.nega('provisoria', '42501', 'select baixar_backup()')
+    assert.equal((await s.como('provisoria', 'select * from produtos')).length, 0)
+    assert.deepEqual(await s.como('provisoria', 'select id from perfis'), [{ id: U.provisoria }])
+    await s.nega('provisoria', '42501', 'update perfis set trocar_senha=false where id=$1', [U.provisoria])
+    // Entrar no app muda a conta, mas não a senha: continua sem acesso.
+    await s.como('admin', 'update auth.users set last_sign_in_at=now(), encrypted_password=encrypted_password where id=$1', [U.provisoria])
+    await s.nega('provisoria', '42501', 'select baixar_backup()')
+    await s.como('admin', `update auth.users set encrypted_password='b' where id=$1`, [U.provisoria])
+    await s.como('provisoria', 'select baixar_backup()')
+    assert.ok((await s.como('provisoria', 'select * from produtos')).length > 0)
+  } finally { delete U.provisoria }
 }))
 
 // Aqui 'admin' é a conexão do banco; a pessoa com papel admin é 'mantenedor'.
