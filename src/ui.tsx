@@ -1,0 +1,70 @@
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { fotoUrl, msgErro, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
+
+export type Item = { produto_id: string; qtd: string; preco: string }
+export type Ctx = {
+  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; versao: number
+  dono: boolean; vende: boolean
+  recarregar: () => Promise<void>; recarregarLoja: () => Promise<void>; avisar: (m: string) => void
+  carrinho: Item[]; setCarrinho: (f: (c: Item[]) => Item[]) => void; vender: (p: Produto) => void
+}
+export const AppCtx = createContext<Ctx>(null!)
+export const useApp = () => useContext(AppCtx)
+
+/** Janela de formulário: cuida do envio, do erro e do botão travado. */
+export function Janela({ titulo, fechar, salvar, botao = 'Salvar', perigo, extra, children }: {
+  titulo: string; fechar: () => void; salvar?: () => Promise<void>; botao?: string; perigo?: boolean; extra?: ReactNode; children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [erro, setErro] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal() }, [])
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    if (!salvar || ocupado) return
+    setErro(''); setOcupado(true)
+    try { await salvar() } catch (x) { setErro(msgErro(x)) } finally { setOcupado(false) }
+  }
+  return (
+    <dialog ref={ref} aria-label={titulo} onClose={fechar} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); if (!ocupado) fechar() }}>
+      <form onSubmit={enviar} noValidate>
+        <h2>{titulo}</h2>
+        {children}
+        <p className="erro" role="alert">{erro}</p>
+        <div className="pe">
+          {extra}<span className="vao" />
+          <button type="button" onClick={fechar} disabled={ocupado}>{salvar ? 'Cancelar' : 'Fechar'}</button>
+          {salvar && <button className={perigo ? 'perigo' : 'forte'} disabled={ocupado}>{ocupado ? 'Aguarde…' : botao}</button>}
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
+/** Erro de validação que aparece na própria janela. */
+export const parar = (message: string): never => { throw { code: 'P0001', message } }
+
+export function Campo({ label, children, largo }: { label: string; children: ReactNode; largo?: boolean }) {
+  return <label className={'campo' + (largo ? ' largo' : '')}><span>{label}</span>{children}</label>
+}
+
+export function Foto({ foto, nome, p }: { foto: string | null; nome: string; p?: boolean }) {
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => setFalhou(false), [foto])
+  const cls = 'foto' + (p ? ' mini' : '')
+  if (!foto || falhou) return <span className={cls} aria-hidden="true">{nome.slice(0, 1).toUpperCase()}</span>
+  return <img className={cls} src={fotoUrl(foto)} alt="" loading="lazy" onError={() => setFalhou(true)} />
+}
+
+export const Vazio = ({ children }: { children: ReactNode }) => <div className="vazio">{children}</div>
+
+export function EscolhePeca({ valor, mudar, soCom, vazio }: { valor: string; mudar: (id: string) => void; soCom?: boolean; vazio?: string }) {
+  const { produtos } = useApp()
+  return (
+    <select value={valor} onChange={e => mudar(e.target.value)}>
+      <option value="">{vazio || 'Escolha a peça'}</option>
+      {produtos.filter(p => !soCom || p.qtd > 0 || p.id === valor).map(p =>
+        <option key={p.id} value={p.id}>{[p.nome, p.cor, p.tamanho].filter(Boolean).join(', ')} ({p.sku}) tem {p.qtd}</option>)}
+    </select>
+  )
+}
