@@ -9,3 +9,5 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 - Em Authentication > URL Configuration, coloque o endereço do site em Site URL e Redirect URLs.
 - O e-mail padrão do Supabase só envia para membros da organização. Para a equipe, configure um SMTP
   próprio ou crie as contas em Authentication > Users.
+
+- Testes das regras: rodam no GitHub a cada envio (`tests/`), em um banco temporário.
