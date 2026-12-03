@@ -11,3 +11,15 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
   próprio ou crie as contas em Authentication > Users.
 
 - Testes das regras: rodam no GitHub a cada envio (`tests/`), em um banco temporário.
+
+## Ambiente de testes local
+
+Precisa do Docker. Os dados são fictícios e o banco da loja não é usado.
+
+1. `npm run local:ligar` liga o banco (a primeira vez baixa alguns GB).
+2. `npm run local:dados` apaga o banco local e recria com dados e contas de teste.
+3. `npm run local` abre o app em http://localhost:5200. O `.env` não muda.
+4. `npm run local:desligar` desliga o banco e guarda os dados.
+
+As contas são `dono@teste.local`, `vendedor@teste.local`, `leitor@teste.local` e `pendente@teste.local`.
+A senha está em `scripts/local.mjs`. `npm test` deixa contas e peças de teste no banco local; para limpar, rode `npm run local:dados`.
