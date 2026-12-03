@@ -19,3 +19,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+  regras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Banco temporário, com a mesma base do Supabase. Some no fim do teste.
+      - run: npx -y supabase@2.122.1 start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor
+      - run: npm test
+      # Estraga uma regra por vez e exige que os testes percebam.
+      - run: npm run test:prova
