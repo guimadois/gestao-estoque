@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { brl, dataHora, dataIso, hoje, inteiro, paraCampo, PAGAMENTOS, rpc, sb, valor, type Movimento } from './lib'
-import { Campo, EscolhePeca, Janela, parar, useApp, Vazio } from './ui'
+import { Campo, EscolhePeca, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const TIPOS: Record<string, string> = { entrada: 'Entrada', saida: 'Venda', devolucao: 'Devolução', ajuste: 'Ajuste', estorno: 'Estorno' }
 const POR_VEZ = 50
@@ -34,7 +34,7 @@ export function Movimentos() {
     return () => { vivo = false; clearTimeout(t) }
   }, [tipo, q, ate, versao, vende, vez])
   return <>
-    <div className="titulo"><h1>Histórico</h1><span className="vao" />{vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</div>
+    <Titulo grupo="Dia a dia" acoes={<>{vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</>}>Histórico</Titulo>
     <div className="filtros"><input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => { setQ(e.target.value); setAte(POR_VEZ) }} />
       <select aria-label="Tipo" value={tipo} onChange={e => { setTipo(e.target.value); setAte(POR_VEZ) }}><option value="">Tipo: todos</option>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
     {erro ? <div className="faixa" role="alert">Não foi possível carregar o histórico. <button onClick={() => setVez(v => v + 1)}>Tentar de novo</button></div>

@@ -6,11 +6,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.mjs",
-    "test:prova": "node tests/prova.mjs"
+    "test:prova": "node tests/prova.mjs",
+    "local": "node scripts/local.mjs app",
+    "local:ligar": "node scripts/local.mjs ligar",
+    "local:dados": "node scripts/local.mjs dados",
+    "local:desligar": "node scripts/local.mjs desligar"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/instrument-sans": "^5.3.0",
     "@supabase/supabase-js": "^2.120.0",
+    "lucide-react": "^1.87.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

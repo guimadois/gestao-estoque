@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { baixar, enviarFoto, hoje, msgErro, PAPEIS, rpc, sb, type Papel, type Perfil } from './lib'
-import { Campo, Janela, useApp } from './ui'
+import { Campo, Janela, Titulo, useApp } from './ui'
 
 export function Ajustes() {
   const { perfil, dono } = useApp()
   return <>
-    <div className="titulo"><h1>{dono ? 'Ajustes' : 'Conta'}</h1></div>
+    <Titulo grupo="Gestão">{dono ? 'Ajustes' : 'Conta'}</Titulo>
     <div className="quadros">{dono && <><Equipe /><LojaForm /><Copia /></>}
       <section><h2>Sua conta</h2><p>{perfil.nome}, {PAPEIS[perfil.papel].toLowerCase()}</p><button onClick={() => sb.auth.signOut()}>Sair</button></section></div>
   </>

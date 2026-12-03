@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { brl, casa, gerarSku, enviarFoto, hoje, baixar, inteiro, ordemTam, paraCampo, rotulo, rpc, sb, situacao, SIT, TAMS, valor, type Produto } from './lib'
-import { Campo, Foto, Janela, parar, useApp, Vazio } from './ui'
+import { Campo, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
 const unicos = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'))
@@ -30,11 +30,11 @@ export function Estoque() {
   const grupos = new Map<string, Produto[]>()
   lista.forEach(p => { const k = p.nome + '|' + p.marca; grupos.set(k, [...(grupos.get(k) || []), p]) })
   return <>
-    <div className="titulo"><h1>Estoque</h1><span className="vao" />
-      <button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
-      {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</div>
-    <p className="resumo"><strong>{soma(p => p.qtd)}</strong> peças, <strong>{brl(soma(p => p.qtd * p.preco))}</strong> a preço de venda
-      {dono && <>, <strong>{brl(soma(p => p.qtd * (p.custo || 0)))}</strong> pelo custo</>}. <strong>{lista.filter(p => situacao(p) === 'baixo').length}</strong> com estoque baixo e <strong>{lista.filter(p => situacao(p) === 'zerado').length}</strong> esgotadas.</p>
+    <Titulo grupo="Dia a dia" acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
+      {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</>}>Estoque</Titulo>
+    <dl className="contas"><div className="um"><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>A preço de venda</dt><dd>{brl(soma(p => p.qtd * p.preco))}</dd></div>
+      {dono && <div><dt>Pelo custo</dt><dd>{brl(soma(p => p.qtd * (p.custo || 0)))}</dd></div>}
+      <div className="um"><dt>Estoque baixo</dt><dd>{lista.filter(p => situacao(p) === 'baixo').length}</dd></div><div className="um"><dt>Esgotadas</dt><dd>{lista.filter(p => situacao(p) === 'zerado').length}</dd></div></dl>
     <div className="filtros">
       <input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} />
       {filtro('Marca', marca, setMarca, unicos(produtos.map(p => p.marca)))}

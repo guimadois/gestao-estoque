@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
-import { fotoUrl, sb, type Loja } from './lib'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { sb, type Loja } from './lib'
+import { Icone, NomeLoja, type Aba } from './Menu'
 import { Campo } from './ui'
 
 const ERROS: Record<string, string> = {
@@ -11,6 +12,23 @@ const ERROS: Record<string, string> = {
   same_password: 'A nova senha precisa ser diferente da atual.',
 }
 const texto = (e: { code?: string }) => ERROS[e.code || ''] || 'Não foi possível concluir. Tente de novo.'
+
+const PARTES: [Aba, string, string][] = [
+  ['estoque', 'Estoque', 'cada cor e tamanho numa grade'],
+  ['venda', 'Venda', 'baixa as peças na hora'],
+  ['movimentos', 'Histórico', 'quem mexeu, quando e por quê'],
+  ['encomendas', 'Encomendas', 'o que foi pedido ao fornecedor'],
+  ['reposicao', 'Reposição', 'o que está acabando'],
+  ['relatorios', 'Relatórios', 'o que vende mais no período'],
+]
+
+function Acesso({ loja, children }: { loja: Loja; children: ReactNode }) {
+  return <div className="acesso">
+    <aside className="vitrine"><div><span className="sobrelinha">Gestão de estoque</span><p className="display">Saiba o que tem na loja, peça por peça.</p></div>
+      <ul>{PARTES.map(([aba, nome, texto]) => <li key={aba}><Icone aba={aba} /><div><strong>{nome}</strong><small>{texto}</small></div></li>)}</ul></aside>
+    <main className="lado"><div className="nome"><NomeLoja loja={loja} /></div>{children}</main>
+  </div>
+}
 
 export function Entrar({ loja }: { loja: Loja }) {
   const [modo, setModo] = useState<'entrar' | 'criar' | 'senha'>('entrar')
@@ -31,23 +49,23 @@ export function Entrar({ loja }: { loja: Loja }) {
     if (modo === 'senha') setOk('Se o e-mail tiver conta, enviamos um link para trocar a senha.')
   }
   return (
-    <div className="tela"><form className="porta" onSubmit={enviar}>
-      <div className="etiqueta">{loja.logo ? <img src={fotoUrl(loja.logo)} alt={loja.nome} /> : <h1>{loja.nome}</h1>}</div>
+    <Acesso loja={loja}><form className="porta" onSubmit={enviar}>
+      <h1>{{ entrar: 'Entre na sua conta', criar: 'Crie sua conta', senha: 'Recupere sua senha' }[modo]}</h1>
       {modo === 'criar' && <Campo label="Seu nome"><input value={nome} onChange={e => setNome(e.target.value)} maxLength={80} autoComplete="name" /></Campo>}
       <Campo label="E-mail"><input type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></Campo>
       {modo !== 'senha' && <Campo label="Senha"><input type="password" required value={senha} onChange={e => setSenha(e.target.value)} autoComplete={modo === 'criar' ? 'new-password' : 'current-password'} /></Campo>}
       <p className="erro" role="alert">{msg}</p>{ok && <p role="status">{ok}</p>}
-      <button className="forte" disabled={ocupado}>{{ entrar: 'Entrar', criar: 'Criar conta', senha: 'Enviar link' }[modo]}</button>
+      <button className="forte cheio" disabled={ocupado}>{{ entrar: 'Entrar', criar: 'Criar conta', senha: 'Enviar link' }[modo]}</button>
       <div className="linha">
         {modo !== 'entrar' && <button type="button" className="leve" onClick={() => trocar('entrar')}>Já tenho conta</button>}
         {modo !== 'criar' && <button type="button" className="leve" onClick={() => trocar('criar')}>Criar conta</button>}
         {modo === 'entrar' && <button type="button" className="leve" onClick={() => trocar('senha')}>Esqueci a senha</button>}
       </div>
-    </form></div>
+    </form></Acesso>
   )
 }
 
-export function NovaSenha({ pronto }: { pronto: () => void }) {
+export function NovaSenha({ loja, pronto }: { loja: Loja; pronto: () => void }) {
   const [senha, setSenha] = useState(''), [msg, setMsg] = useState('')
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -55,7 +73,7 @@ export function NovaSenha({ pronto }: { pronto: () => void }) {
     const { error } = await sb.auth.updateUser({ password: senha })
     if (error) setMsg(texto(error)); else pronto()
   }
-  return <div className="tela"><form className="porta" onSubmit={enviar}><h1>Crie uma nova senha</h1>
+  return <Acesso loja={loja}><form className="porta" onSubmit={enviar}><h1>Crie uma nova senha</h1>
     <Campo label="Nova senha"><input type="password" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" /></Campo>
-    <p className="erro" role="alert">{msg}</p><button className="forte">Salvar senha</button></form></div>
+    <p className="erro" role="alert">{msg}</p><button className="forte cheio">Salvar senha</button></form></Acesso>
 }
