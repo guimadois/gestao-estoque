@@ -6,6 +6,8 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 - Banco: `supabase/migrations/`.
 - Primeira pessoa dona: crie a conta no app, confirme o e-mail e rode no editor SQL do Supabase:
   `select privado.tornar_dono('email@exemplo.com');`
+- Quem mantém o sistema pode ser admin: acesso total, escondido da equipe. Rode no editor SQL:
+  `select privado.tornar_admin('email@exemplo.com');`
 - Em Authentication > URL Configuration, coloque o endereço do site em Site URL e Redirect URLs.
 - O e-mail padrão do Supabase só envia para membros da organização. Para a equipe, configure um SMTP
   próprio ou crie as contas em Authentication > Users.
