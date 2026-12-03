@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { brl, casa, dataIso, hoje, inteiro, msgErro, PAGAMENTOS, rotulo, rpc, valor } from './lib'
-import { Campo, Foto, useApp, Vazio } from './ui'
+import { Campo, Foto, Titulo, useApp, Vazio } from './ui'
 
 export function Venda() {
   const { produtos, carrinho, setCarrinho, vender, recarregar, avisar } = useApp()
@@ -34,7 +34,7 @@ export function Venda() {
     } catch (e) { setErro(msgErro(e)) } finally { setOcupado(false) }
   }
   return <>
-    <div className="titulo"><h1>Venda</h1></div>
+    <Titulo grupo="Dia a dia">Venda</Titulo>
     <div className="duas">
       <section>
         <Campo label="Adicionar peça"><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Digite modelo, cor ou SKU" autoFocus /></Campo>

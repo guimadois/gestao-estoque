@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { brl, dataCurta, diasAtras, hoje, inteiro, msgErro, paraCampo, rotulo, rpc, situacao, TAMS, valor, type Encomenda, type Produto, type Relatorio } from './lib'
-import { Campo, EscolhePeca, Foto, Janela, parar, useApp, Vazio } from './ui'
+import { Campo, EscolhePeca, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const ST = { apedir: 'A pedir', pedido: 'Pedido feito', recebido: 'Recebida' }
 const dadosDe = (e: Encomenda, status: string) => ({ produto_id: e.produto_id || '', marca: e.marca, nome: e.nome, cor: e.cor, tamanho: e.tamanho, qtd: e.qtd, cliente: e.cliente, obs: e.obs, status })
@@ -22,7 +22,7 @@ export function Encomendas() {
     try { await navigator.clipboard.writeText(t); avisar('Lista copiada') } catch { setTexto(t) }
   }
   return <>
-    <div className="titulo"><h1>Encomendas</h1><span className="vao" /><button className="forte" onClick={() => setForm('nova')}>Nova encomenda</button></div>
+    <Titulo grupo="Compras" acoes={<><button className="forte" onClick={() => setForm('nova')}>Nova encomenda</button></>}>Encomendas</Titulo>
     <div className="filtros"><select aria-label="Situação" value={f} onChange={e => setF(e.target.value)}><option value="abertas">Em aberto</option>{Object.entries(ST).map(([k, t]) => <option key={k} value={k}>{t}</option>)}<option value="">Todas</option></select></div>
     {!lista.length && <Vazio>Nenhuma encomenda aqui. Anote o que pedir aos fornecedores ou use a aba Reposição.</Vazio>}
     {[...grupos].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([m, es]) => <section key={m}>
@@ -88,7 +88,7 @@ export function Reposicao() {
     await recarregar(); setOcupado(false)
   }
   return <>
-    <div className="titulo"><h1>Reposição</h1><span className="vao" />{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</div>
+    <Titulo grupo="Compras" acoes={<>{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</>}>Reposição</Titulo>
     <p className="dica">Peças no mínimo ou abaixo dele. A sugestão cobre o dobro do mínimo ou o que saiu em 30 dias, o que for maior.{dono && falta.length > 0 && ` Custo estimado: ${brl(falta.reduce((a, l) => a + l.comprar * (l.p.custo || 0), 0))}.`}</p>
     {erro && <div className="faixa" role="alert">Não foi possível calcular as vendas recentes. Recarregue a página.</div>}
     {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} nome={p.nome} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{ja > 0 && `, ${ja} já encomendadas`}</small></div>

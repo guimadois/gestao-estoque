@@ -56,6 +56,10 @@ export function Foto({ foto, nome, p }: { foto: string | null; nome: string; p?:
   return <img className={cls} src={fotoUrl(foto)} alt="" loading="lazy" onError={() => setFalhou(true)} />
 }
 
+export function Titulo({ grupo, children, acoes }: { grupo: string; children: ReactNode; acoes?: ReactNode }) {
+  return <div className="titulo"><div><span className="sobrelinha">{grupo}</span><h1>{children}</h1></div><span className="vao" />{acoes}</div>
+}
+
 export const Vazio = ({ children }: { children: ReactNode }) => <div className="vazio">{children}</div>
 
 export function EscolhePeca({ valor, mudar, soCom, vazio }: { valor: string; mudar: (id: string) => void; soCom?: boolean; vazio?: string }) {

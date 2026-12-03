@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { fotoUrl, ordem, paraCampo, sb, tudo, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
+import { ordem, paraCampo, sb, tudo, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
 import { AppCtx, type Item } from './ui'
+import { Menu, useRecolhido, type Aba, type ItemMenu } from './Menu'
 import { Entrar, NovaSenha } from './Entrar'
 import { Estoque } from './Estoque'
 import { Venda } from './Venda'
@@ -11,11 +12,10 @@ import { Relatorios } from './Relatorios'
 import { Ajustes } from './Ajustes'
 
 const PADRAO: Loja = { nome: 'Gestão de estoque', cor: '#2346c7', logo: null }
-type Aba = 'estoque' | 'venda' | 'movimentos' | 'encomendas' | 'reposicao' | 'relatorios' | 'ajustes'
 
 function textoSobre(hex: string) {
   const [r, g, b] = [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#17202e' : '#ffffff'
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#181614' : '#ffffff'
 }
 
 export default function App() {
@@ -51,7 +51,7 @@ export default function App() {
 
   if (sessao === undefined) return <div className="tela">Carregando…</div>
   if (!sessao) return <Entrar loja={loja} />
-  if (recuperar) return <NovaSenha pronto={() => setRecuperar(false)} />
+  if (recuperar) return <NovaSenha loja={loja} pronto={() => setRecuperar(false)} />
   if (erroPerfil) return <div className="tela"><p>Não foi possível conectar. Verifique a internet.</p><button className="forte" onClick={lerPerfil}>Tentar de novo</button></div>
   if (perfil === undefined) return <div className="tela">Carregando…</div>
   if (!perfil?.ativo) return (
@@ -64,6 +64,7 @@ export default function App() {
 function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; recarregarLoja: () => Promise<void> }) {
   const dono = perfil.papel === 'dono', vende = perfil.papel !== 'leitor'
   const [aba, setAba] = useState<Aba>('estoque')
+  const [recolhido, alternar] = useRecolhido()
   const [produtos, setProdutos] = useState<Produto[] | null>(null)
   const [encomendas, setEncomendas] = useState<Encomenda[]>([])
   const [versao, setVersao] = useState(0)
@@ -108,18 +109,21 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     avisar(`${[p.nome, p.cor, p.tamanho].filter(Boolean).join(', ')} na venda`)
   }
   const abertas = encomendas.filter(e => e.status !== 'recebido').length
-  const abas: [Aba, string, number?][] = [
-    ['estoque', 'Estoque'], ...(vende ? [['venda', 'Venda', carrinho.length]] as [Aba, string, number][] : []),
-    ['movimentos', 'Histórico'], ...(vende ? [['encomendas', 'Encomendas', abertas]] as [Aba, string, number][] : []),
-    ['reposicao', 'Reposição'], ['relatorios', 'Relatórios'], ['ajustes', dono ? 'Ajustes' : 'Conta'],
+  const itens: ItemMenu[] = [
+    { aba: 'estoque', texto: 'Estoque', grupo: 'Dia a dia' },
+    ...(vende ? [{ aba: 'venda', texto: 'Venda', grupo: 'Dia a dia', conta: carrinho.length } as ItemMenu] : []),
+    { aba: 'movimentos', texto: 'Histórico', grupo: 'Dia a dia' },
+    ...(vende ? [{ aba: 'encomendas', texto: 'Encomendas', grupo: 'Compras', conta: abertas } as ItemMenu] : []),
+    { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
+    { aba: 'relatorios', texto: 'Relatórios', grupo: 'Gestão' },
+    { aba: 'ajustes', texto: dono ? 'Ajustes' : 'Conta', grupo: 'Gestão' },
   ]
+  const ir = (a: Aba) => { setAba(a); window.scrollTo(0, 0) }
   return (
     <AppCtx.Provider value={{ perfil, loja, produtos: produtos || [], encomendas, versao, dono, vende, recarregar, recarregarLoja, avisar, carrinho, setCarrinho, vender }}>
-      <header className="topo">
-        <div className="nome">{loja.logo ? <img src={fotoUrl(loja.logo)} alt={loja.nome} /> : loja.nome}</div>
-        <nav aria-label="Partes do app">{abas.map(([k, t, n]) =>
-          <button key={k} aria-current={aba === k ? 'page' : undefined} onClick={() => setAba(k)}>{t}{n ? <b>{n}</b> : null}</button>)}</nav>
-      </header>
+      <div className={recolhido ? 'recolhido' : undefined}>
+      <Menu itens={itens} aba={aba} ir={ir} loja={loja} perfil={perfil} recolhido={recolhido} alternar={alternar} />
+      <div className="conteudo">
       <main>
         {erro && <div className="faixa" role="alert">Não foi possível atualizar os dados. <button onClick={recarregar}>Tentar de novo</button></div>}
         {!produtos ? (!erro && <p>Carregando…</p>) : <>
@@ -131,7 +135,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
           {aba === 'relatorios' && <Relatorios />}
           {aba === 'ajustes' && <Ajustes />}
         </>}
-      </main>
+      </main></div></div>
       <div className="aviso" role="status" aria-live="polite" data-on={!!aviso}>{aviso}</div>
     </AppCtx.Provider>
   )
