@@ -8,7 +8,7 @@ const url = process.env.DB_TESTE || 'postgresql://postgres:postgres@127.0.0.1:54
 if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('Os testes só rodam em banco local.')
 
 const pool = new pg.Pool({ connectionString: url, max: 25 })
-const U = { dono: uuid(), vendedor: uuid(), leitor: uuid(), pendente: uuid() }
+const U = { dono: uuid(), vendedor: uuid(), leitor: uuid(), pendente: uuid(), mantenedor: uuid() }
 
 async function entrar(c, quem) {
   await c.query('reset role')
@@ -58,7 +58,7 @@ const rel = async (s, quem = 'dono') => (await s.como(quem, `select relatorio(${
 before(async () => {
   for (const [nome, id] of Object.entries(U)) {
     await pool.query(`insert into auth.users (id, instance_id, aud, role, email) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2)`, [id, `${nome}-${id}@example.test`])
-    if (nome !== 'pendente') await pool.query('update perfis set papel=$2, ativo=true where id=$1', [id, nome])
+    if (nome !== 'pendente') await pool.query('update perfis set papel=$2, ativo=true where id=$1', [id, nome === 'mantenedor' ? 'admin' : nome])
   }
 })
 after(() => pool.end())
@@ -121,6 +121,42 @@ test('leitor só consulta e não vê clientes', () => sessao(async s => {
 test('a loja nunca fica sem dono', () => sessao(async s => {
   await s.nega('dono', /ao menos uma pessoa dona/, 'select salvar_perfil($1,$2,$3,true)', [U.dono, 'D', 'leitor'])
   await s.nega('dono', /ao menos uma pessoa dona/, 'select salvar_perfil($1,$2,$3,false)', [U.dono, 'D', 'dono'])
+}))
+
+// Aqui 'admin' é a conexão do banco; a pessoa com papel admin é 'mantenedor'.
+test('papel admin faz tudo o que o dono faz', () => sessao(async s => {
+  const [a] = await pecas(s), id = uuid()
+  await s.como('vendedor', VENDA, venda([[a, 1]], { id }))
+  await s.como('mantenedor', MOV, mov(a, 'entrada', 1, 40))
+  assert.equal(await saldo(s, a), 10)
+  assert.notEqual((await rel(s, 'mantenedor')).lucro, null)
+  assert.ok((await s.como('mantenedor', 'select * from produto_custos')).length > 0)
+  assert.ok((await s.como('mantenedor', 'select * from vendas where id=$1', [id])).length === 1)
+  await s.como('mantenedor', 'select cadastrar_produtos($1,$2,$3)', [{ nome: 'Peça admin', marca: uuid(), custo: 1, preco: 2, minimo: 0 }, JSON.stringify([{ cor: '', tamanho: '', sku: uuid() }]), 1])
+  await s.como('mantenedor', 'select salvar_loja($1,$2,$3)', ['Loja', '#000000', ''])
+  await s.como('mantenedor', 'select baixar_backup()')
+  await s.como('mantenedor', "insert into storage.objects (bucket_id, name) values ('fotos', $1)", [uuid() + '.jpg'])
+  await s.como('mantenedor', 'select salvar_perfil($1,$2,$3,true)', [U.pendente, 'P', 'vendedor'])
+  const [m] = await s.como('admin', 'select id from movimentos where venda_id=$1', [id])
+  await s.como('mantenedor', 'select estornar($1,$2)', [m.id, ''])
+}))
+
+test('ninguém vê, muda nem cria admin pelo app', () => sessao(async s => {
+  assert.equal((await s.como('mantenedor', 'select papel from perfis where id=$1', [U.mantenedor]))[0].papel, 'admin')
+  for (const quem of ['dono', 'vendedor', 'leitor', 'pendente']) assert.equal((await s.como(quem, `select * from perfis where papel='admin'`)).length, 0)
+  for (const papel of ['leitor', 'dono']) for (const ativo of [true, false]) await s.nega('dono', /Pessoa não encontrada/, 'select salvar_perfil($1,$2,$3,$4)', [U.mantenedor, 'X', papel, ativo])
+  await s.nega('mantenedor', /Pessoa não encontrada/, 'select salvar_perfil($1,$2,$3,false)', [U.mantenedor, 'X', 'leitor'])
+  for (const quem of ['dono', 'mantenedor']) await s.nega(quem, /não pode ser dado/, 'select salvar_perfil($1,$2,$3,true)', [U.vendedor, 'X', 'admin'])
+  for (const quem of ['vendedor', 'leitor']) await s.nega(quem, '42501', 'select salvar_perfil($1,$2,$3,true)', [U.mantenedor, 'X', 'leitor'])
+  for (const quem of ['dono', 'mantenedor']) await s.nega(quem, '42501', `select privado.tornar_admin('a@example.test')`)
+  await s.nega('admin', '23514', 'update perfis set ativo=false where id=$1', [U.mantenedor])
+}))
+
+test('admin gerencia a equipe mesmo sem dono na loja', () => sessao(async s => {
+  await s.como('admin', `update perfis set papel='leitor' where papel='dono'`)
+  await s.como('mantenedor', 'select salvar_perfil($1,$2,$3,true)', [U.vendedor, 'V', 'leitor'])
+  await s.como('mantenedor', 'select salvar_perfil($1,$2,$3,true)', [U.dono, 'D', 'dono'])
+  assert.equal((await s.como('admin', 'select papel from perfis where id=$1', [U.dono]))[0].papel, 'dono')
 }))
 
 test('venda: baixa o estoque, divide o desconto e não repete no reenvio', () => sessao(async s => {

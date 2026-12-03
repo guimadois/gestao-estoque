@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 
 export const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
 
-export type Papel = 'dono' | 'vendedor' | 'leitor'
+export type Papel = 'admin' | 'dono' | 'vendedor' | 'leitor'
 export type Perfil = { id: string; nome: string; papel: Papel; ativo: boolean }
 export type Loja = { nome: string; cor: string; logo: string | null }
 export type Produto = {
@@ -30,7 +30,7 @@ export type Relatorio = {
 
 export const TAMS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG', '34', '36', '38', '40', '42', '44', 'U']
 export const PAGAMENTOS: Record<string, string> = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', outro: 'Outro' }
-export const PAPEIS: Record<Papel, string> = { dono: 'Dono', vendedor: 'Vendedor', leitor: 'Só leitura' }
+export const PAPEIS: Record<Papel, string> = { admin: 'Admin', dono: 'Dono', vendedor: 'Vendedor', leitor: 'Só leitura' }
 
 export const brl = (n: number) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const FUSO = 'America/Sao_Paulo'

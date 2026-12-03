@@ -62,7 +62,8 @@ export default function App() {
 }
 
 function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; recarregarLoja: () => Promise<void> }) {
-  const dono = perfil.papel === 'dono', vende = perfil.papel !== 'leitor'
+  // O admin tem todo o acesso do dono.
+  const dono = perfil.papel === 'dono' || perfil.papel === 'admin', vende = perfil.papel !== 'leitor'
   const [aba, setAba] = useState<Aba>('estoque')
   const [recolhido, alternar] = useRecolhido()
   const [produtos, setProdutos] = useState<Produto[] | null>(null)
