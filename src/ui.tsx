@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { fotoUrl, msgErro, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
+import { fotoUrl, msgErro, type Bolsa, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
 
 export type Item = { produto_id: string; qtd: string; preco: string }
 export type Ctx = {
-  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; versao: number
+  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; versao: number
   dono: boolean; vende: boolean
   recarregar: () => Promise<void>; recarregarLoja: () => Promise<void>; avisar: (m: string) => void
   carrinho: Item[]; setCarrinho: (f: (c: Item[]) => Item[]) => void; vender: (p: Produto) => void

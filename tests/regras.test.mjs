@@ -288,11 +288,172 @@ test('backup restaura igual e só em estoque vazio', () => sessao(async s => {
   const ler = async () => { const { gerado, ...x } = (await s.como('dono', 'select baixar_backup() b'))[0].b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const bruto = (await s.como('dono', 'select baixar_backup() b'))[0].b, antes = await ler()
   await s.nega('dono', /estoque vazio/, 'select restaurar_backup($1)', [bruto])
-  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
+  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
   await s.nega('dono', /backup válido/, 'select restaurar_backup($1)', [{ app: 'outro' }])
   await s.como('dono', 'select restaurar_backup($1)', [bruto])
   assert.deepEqual(await ler(), antes)
   await s.como('dono', MOV, mov(a, 'entrada', 1, 40)) // a numeração continua certa
+}))
+
+// ---------- Bolsa de condicional ----------
+const ABRE = `select abrir_bolsa($1,$2,$3,$4,$5,$6)`
+const abre = (itens, { id = uuid(), cliente = 'Cliente fictícia', fone = '11 90000-0000', saida = null, prazo = '2999-01-01' } = {}) =>
+  [id, JSON.stringify(itens.map(([produto_id, qtd]) => ({ produto_id, qtd }))), cliente, fone, saida, prazo]
+const FECHA = 'select fechar_bolsa($1,$2,$3,$4,$5)'
+const fecha = (bolsa, itens, { id = uuid(), desconto = 0, pag = 'pix' } = {}) =>
+  [id, bolsa, JSON.stringify(itens.map(([produto_id, devolvida, vendida, preco = 100]) => ({ produto_id, devolvida, vendida, preco }))), pag, desconto]
+const fora = async (s, id) => (await s.como('admin', 'select em_condicional n from produtos where id=$1', [id]))[0].n
+const aberta = async (s, id) => !(await s.como('admin', 'select fechada_em f from bolsas where id=$1', [id]))[0].f
+const hist = async (s, id) => (await s.como('admin', `select tipo, delta, saldo, usuario_id from movimentos where produto_id=$1 and tipo <> 'entrada' order by id`, [id])).map(m => ({ ...m }))
+
+test('bolsa: 3 peças, 2 devolvidas e 1 vendida', () => sessao(async s => {
+  const [a, b, c] = await pecas(s, 3), id = uuid(), v = uuid(), antes = await rel(s)
+  const mudou = async () => { const r = await rel(s); return ['vendidas', 'devolvidas', 'faturamento', 'lucro'].map(k => Math.round((r[k] - antes[k]) * 100) / 100) }
+  await s.como('vendedor', ABRE, abre([[a, 1], [b, 1], [c, 1]], { id }))
+  for (const p of [a, b, c]) { assert.equal(await saldo(s, p), 9); assert.equal(await fora(s, p), 1) }
+  assert.deepEqual(await mudou(), [0, 0, 0, 0])
+  await s.como('dono', FECHA, fecha(id, [[a, 1, 0], [b, 1, 0], [c, 0, 1]], { id: v, desconto: 10 }))
+  assert.deepEqual([await saldo(s, a), await saldo(s, b), await saldo(s, c)], [10, 10, 9])
+  for (const p of [a, b, c]) assert.equal(await fora(s, p), 0)
+  const [x] = await s.como('admin', 'select cliente, total::float, desconto::float, bolsa_id, usuario_id from vendas where id=$1', [v])
+  assert.deepEqual(x, { cliente: 'Cliente fictícia', total: 90, desconto: 10, bolsa_id: id, usuario_id: U.dono })
+  assert.deepEqual(await mudou(), [1, 0, 90, 50])
+  assert.deepEqual(await hist(s, c), [
+    { tipo: 'condicional', delta: -1, saldo: 9, usuario_id: U.vendedor }, { tipo: 'retorno', delta: 1, saldo: 10, usuario_id: U.dono }, { tipo: 'saida', delta: -1, saldo: 9, usuario_id: U.dono }])
+  const [f] = await s.como('admin', 'select aberta_por_id, fechada_por_id, fechada_em from bolsas where id=$1', [id])
+  assert.equal(f.aberta_por_id, U.vendedor); assert.equal(f.fechada_por_id, U.dono); assert.ok(f.fechada_em)
+  for (const m of await s.como('admin', 'select motivo from movimentos where bolsa_id=$1', [id])) assert.ok(!/fictícia|90000/.test(m.motivo))
+}))
+
+test('bolsa fecha em partes e só termina na última peça', () => sessao(async s => {
+  const [a, b] = await pecas(s), id = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 3], [b, 1]], { id }))
+  await s.como('vendedor', FECHA, fecha(id, [[a, 1, 1]]))
+  assert.equal(await saldo(s, a), 8); assert.equal(await fora(s, a), 1); assert.equal(await aberta(s, id), true)
+  await s.nega('vendedor', /passa do que ainda/, FECHA, fecha(id, [[a, 1, 1]]))
+  await s.como('vendedor', FECHA, fecha(id, [[a, 0, 1], [b, 0, 0]]))
+  assert.equal(await aberta(s, id), true)
+  await s.como('vendedor', FECHA, fecha(id, [[b, 1, 0]], { pag: null }))
+  assert.equal(await aberta(s, id), false)
+  assert.equal(await saldo(s, a), 8); assert.equal(await saldo(s, b), 10)
+  assert.equal((await s.como('admin', 'select * from vendas where bolsa_id=$1', [id])).length, 2)
+  await s.nega('vendedor', /já foi fechada/, FECHA, fecha(id, [[b, 1, 0]]))
+}))
+
+test('abrir bolsa com problema não grava nada', () => sessao(async s => {
+  const [a, b] = await pecas(s), id = uuid()
+  const ruim = (erro, itens, o) => s.nega('vendedor', erro, ABRE, abre(itens, { id, ...o }))
+  await ruim(/Só há 10/, [[a, 1], [b, 11]])
+  await ruim(/ao menos uma/, [])
+  for (const q of [0, -1, null]) await ruim(/quantidades/, [[a, q]])
+  await ruim('22P02', [[a, 1.5]])
+  await ruim(/mais de uma vez/, [[a, 1], [a, 1]])
+  await ruim(/nome da cliente/, [[a, 1]], { cliente: '  ' })
+  await ruim(/telefone/, [[a, 1]], { fone: '' })
+  await ruim(/Informe o prazo/, [[a, 1]], { prazo: null })
+  await ruim(/antes da saída/, [[a, 1]], { prazo: '2000-01-01' })
+  await ruim(/futuro/, [[a, 1]], { saida: '2998-01-01T12:00:00-03:00' })
+  for (const p of [a, b]) { assert.equal(await saldo(s, p), 10); assert.equal(await fora(s, p), 0) }
+  assert.equal((await s.como('admin', 'select * from bolsas where id=$1', [id])).length, 0)
+  await s.como('vendedor', ABRE, abre([[a, 1]], { id, saida: '2020-01-01T12:00:00-03:00', prazo: '2020-01-01' }))
+}))
+
+test('fechar bolsa com problema não grava nada', () => sessao(async s => {
+  const [a, b] = await pecas(s), id = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 2]], { id }))
+  const ruim = (erro, itens, o) => s.nega('vendedor', erro, FECHA, fecha(id, itens, o))
+  await ruim(/passa do que ainda/, [[a, 2, 1]])
+  await ruim(/devolvido ou vendido/, [])
+  await ruim(/devolvido ou vendido/, [[a, 0, 0]])
+  await ruim(/quantidades/, [[a, -1, 1]])
+  await ruim(/quantidades/, [[a, 1, -1]])
+  await ruim(/mais de uma vez/, [[a, 1, 0], [a, 1, 0]])
+  await ruim(/não está na bolsa/, [[b, 1, 0]])
+  await ruim(/desconto/, [[a, 1, 1]], { desconto: 101 })
+  await ruim(/preços/, [[a, 1, 1, -1]])
+  await ruim(/pagamento/, [[a, 1, 1]], { pag: null })
+  await ruim('23514', [[a, 1, 1]], { pag: 'fiado' })
+  await s.nega('vendedor', /não encontrada/, FECHA, fecha(uuid(), [[a, 1, 0]]))
+  assert.equal(await saldo(s, a), 8); assert.equal(await fora(s, a), 2)
+  assert.equal((await s.como('admin', 'select devolvida d from bolsa_itens where bolsa_id=$1', [id]))[0].d, 0)
+}))
+
+test('reenviar a bolsa não repete', () => sessao(async s => {
+  const [a] = await pecas(s), id = uuid(), f = uuid(), outra = uuid(), v = uuid()
+  for (let i = 0; i < 2; i++) await s.como('vendedor', ABRE, abre([[a, 2]], { id }))
+  assert.equal(await saldo(s, a), 8)
+  for (let i = 0; i < 2; i++) await s.como('vendedor', FECHA, fecha(id, [[a, 0, 1]], { id: f }))
+  assert.equal(await saldo(s, a), 8); assert.equal(await fora(s, a), 1)
+  await s.como('vendedor', ABRE, abre([[a, 1]], { id: outra }))
+  await s.nega('vendedor', /já foi usado/, FECHA, fecha(outra, [[a, 1, 0]], { id: f }))
+  await s.como('vendedor', VENDA, venda([[a, 1]], { id: v }))
+  await s.nega('vendedor', /já foi usado/, FECHA, fecha(id, [[a, 0, 1]], { id: v }))
+}))
+
+test('quem pode abrir, fechar e ver bolsas', () => sessao(async s => {
+  const [a] = await pecas(s), id = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 2]], { id }))
+  for (const quem of ['leitor', 'pendente', 'anonimo']) {
+    await s.nega(quem, '42501', ABRE, abre([[a, 1]]))
+    await s.nega(quem, '42501', FECHA, fecha(id, [[a, 1, 0]]))
+  }
+  for (const t of ['bolsas', 'bolsa_itens']) {
+    for (const quem of ['dono', 'vendedor', 'mantenedor']) assert.ok((await s.como(quem, `select * from ${t}`)).length > 0)
+    for (const quem of ['leitor', 'pendente']) assert.equal((await s.como(quem, `select * from ${t}`)).length, 0)
+    await s.nega('anonimo', '42501', `select * from ${t}`)
+    for (const quem of ['dono', 'vendedor']) await s.nega(quem, '42501', `delete from ${t}`)
+  }
+  assert.equal((await s.como('leitor', 'select em_condicional n from produtos where id=$1', [a]))[0].n, 2)
+  await s.como('mantenedor', FECHA, fecha(id, [[a, 1, 0]]))
+  await s.como('dono', FECHA, fecha(id, [[a, 1, 0]]))
+}))
+
+test('bolsa: estorno só da venda', () => sessao(async s => {
+  const [a] = await pecas(s), id = uuid(), v = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 1]], { id }))
+  await s.como('vendedor', FECHA, fecha(id, [[a, 0, 1]], { id: v }))
+  for (const m of await s.como('admin', 'select id from movimentos where bolsa_id=$1', [id])) await s.nega('dono', /pertence a uma bolsa/, 'select estornar($1,$2)', [m.id, ''])
+  const [m] = await s.como('admin', 'select id from movimentos where venda_id=$1', [v])
+  await s.como('dono', 'select estornar($1,$2)', [m.id, ''])
+  assert.equal(await saldo(s, a), 10); assert.equal(await fora(s, a), 0); assert.equal(await aberta(s, id), false)
+}))
+
+test('peça em bolsa não é excluída e entra no custo médio', () => sessao(async s => {
+  const [a, b] = await pecas(s), id = uuid(), enc = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 2], [b, 2]], { id }))
+  await s.nega('dono', /em uma bolsa/, 'select excluir_produto($1)', [a])
+  await s.como('dono', MOV, mov(a, 'entrada', 10, 60))
+  assert.equal(await custo(s, a), 50)
+  await s.como('vendedor', ENC, [enc, { produto_id: b, qtd: 10, status: 'pedido' }])
+  await s.como('dono', 'select receber_encomenda($1, 60)', [enc])
+  assert.equal(await custo(s, b), 50)
+  await s.como('dono', MOV, mov(a, 'ajuste', 5)) // a contagem não mexe na bolsa
+  assert.equal(await fora(s, a), 2)
+  await s.como('vendedor', FECHA, fecha(id, [[a, 2, 0], [b, 2, 0]]))
+  await s.como('dono', 'select excluir_produto($1)', [a])
+}))
+
+test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(async s => {
+  const [a] = await pecas(s), id = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 3]], { id }))
+  await s.como('vendedor', FECHA, fecha(id, [[a, 1, 1]]))
+  const bruto = async () => (await s.como('dono', 'select baixar_backup() b'))[0].b
+  const ler = b => { const { gerado, ...x } = b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
+  const b = await bruto()
+  assert.equal(b.versao, 2); assert.ok(b.bolsas.length && b.bolsa_itens.length)
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  await limpar()
+  await s.como('dono', 'select restaurar_backup($1)', [b])
+  assert.deepEqual(ler(await bruto()), ler(b))
+  await s.como('vendedor', FECHA, fecha(id, [[a, 1, 0]]))
+  await limpar()
+  const { bolsas, bolsa_itens, ...v1 } = { ...b, versao: 1 }
+  v1.produtos = v1.produtos.map(({ em_condicional, ...p }) => p)
+  v1.vendas = v1.vendas.map(({ bolsa_id, ...x }) => x)
+  v1.movimentos = v1.movimentos.filter(m => !m.bolsa_id).map(({ bolsa_id, ...x }) => x)
+  v1.movimento_custos = v1.movimento_custos.filter(c => v1.movimentos.some(m => m.id === c.movimento_id))
+  await s.como('dono', 'select restaurar_backup($1)', [v1])
+  assert.equal(await fora(s, a), 0)
 }))
 
 // ---------- Ao mesmo tempo: cada pessoa em sua própria conexão ----------
@@ -346,4 +507,31 @@ test('entradas simultâneas mantêm o custo médio', async () => {
   const c = Number((await pool.query('select custo from produto_custos where produto_id=$1', [a])).rows[0].custo)
   assert.ok(Math.abs(c - 50) < 0.06, `custo ${c}`)
   await confere([a])
+})
+
+test('bolsa e venda disputam a última peça: só uma passa', async () => {
+  const [a] = await sessao(s => pecas(s, 1, 1), true)
+  const r = await todas(Array.from({ length: 10 }, (_, i) => s => i % 2 ? s.como('vendedor', ABRE, abre([[a, 1]])) : s.como('vendedor', VENDA, venda([[a, 1]]))))
+  assert.equal(r.filter(x => x === 'ok').length, 1, r.join(' | '))
+  await confere([a])
+})
+
+test('a mesma peça fechada ao mesmo tempo conta uma vez', async () => {
+  const [a, b] = await sessao(s => pecas(s, 2, 5), true), id = uuid()
+  await sessao(s => s.como('vendedor', ABRE, abre([[a, 1], [b, 1]], { id })), true)
+  const r = await todas(Array.from({ length: 10 }, (_, i) => s => s.como('vendedor', FECHA, fecha(id, i % 2 ? [[a, 1, 0]] : [[a, 0, 1]]))))
+  assert.equal(r.filter(x => x === 'ok').length, 1, r.join(' | '))
+  assert.equal((await pool.query('select em_condicional n from produtos where id=$1', [a])).rows[0].n, 0)
+  await confere([a, b])
+})
+
+test('bolsas com as mesmas peças em ordem trocada não travam', async () => {
+  const [a, b] = await sessao(s => pecas(s, 2, 50), true)
+  const r = await todas(Array.from({ length: 20 }, (_, i) => async s => {
+    const id = uuid(), it = i % 2 ? [[a, 1], [b, 1]] : [[b, 1], [a, 1]]
+    await s.como('vendedor', ABRE, abre(it, { id }))
+    await s.como('vendedor', FECHA, fecha(id, it.map(([p]) => [p, 0, 1])))
+  }))
+  assert.ok(r.every(x => x === 'ok'), r.join(' | '))
+  await confere([a, b])
 })

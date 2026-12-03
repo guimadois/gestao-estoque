@@ -70,7 +70,7 @@ function Copia() {
     setOcupado(true)
     try { baixar(`backup-estoque-${hoje()}.json`, JSON.stringify(await rpc('baixar_backup')), 'application/json') } catch (e) { avisar(msgErro(e)) } finally { setOcupado(false) }
   }
-  return <section><h2>Backup</h2><p className="dica">Guarda peças, vendas, encomendas e histórico. Não inclui os arquivos de fotos nem as contas. O arquivo contém custos e nomes de clientes.</p>
+  return <section><h2>Backup</h2><p className="dica">Guarda peças, vendas, encomendas, bolsas e histórico. Não inclui os arquivos de fotos nem as contas. O arquivo contém custos, nomes e telefones de clientes.</p>
     <button disabled={ocupado} onClick={fazer}>Baixar backup</button>
     <Campo label="Restaurar, só com o estoque vazio"><input type="file" accept=".json,application/json" onChange={e => { setArq(e.target.files?.[0] || null); e.target.value = '' }} /></Campo>
     {arq && <Janela titulo="Restaurar backup" botao="Restaurar" fechar={() => setArq(null)} salvar={async () => {

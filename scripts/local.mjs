@@ -75,6 +75,9 @@ async function dados() {
       await rpc('registrar_venda', { p_id: uuid(), p_itens: [{ produto_id: p.id, qtd: 1 + i % 2, preco: p.preco }], p_pagamento: PAG[i % 4], p_desconto: i % 3 ? 0 : 5, p_cliente: i % 2 ? 'Cliente fictício' : '', p_motivo: '', p_data: i ? dia(i * 2) : null })
     }
     await mover(ps[0], 'devolucao', 1, ps[0].preco, 'Troca fictícia')
+    const emprestar = (i, cliente, saida, prazo) => rpc('abrir_bolsa', { p_id: uuid(), p_itens: [{ produto_id: ps[i].id, qtd: 1 }, { produto_id: ps[i + 1].id, qtd: 2 }], p_cliente: cliente, p_telefone: '(11) 90000-0000', p_saida: dia(saida), p_prazo: dia(prazo).slice(0, 10) })
+    await emprestar(8, 'Cliente no prazo', 1, -2)
+    await emprestar(16, 'Cliente atrasada', 7, 4)
   } finally { await banco.end() }
   console.log(`\nPronto. Contas: ${CONTAS.map(([p]) => p + '@teste.local').join(', ')}. A senha está em scripts/local.mjs.`)
 }

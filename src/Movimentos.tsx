@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { brl, dataHora, dataIso, hoje, inteiro, paraCampo, PAGAMENTOS, rpc, sb, valor, type Movimento } from './lib'
 import { Campo, EscolhePeca, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
-const TIPOS: Record<string, string> = { entrada: 'Entrada', saida: 'Venda', devolucao: 'Devolução', ajuste: 'Ajuste', estorno: 'Estorno' }
+const TIPOS: Record<string, string> = { entrada: 'Entrada', saida: 'Venda', devolucao: 'Devolução', ajuste: 'Ajuste', estorno: 'Estorno', condicional: 'Condicional', retorno: 'Retorno' }
+const DA_BOLSA = ['condicional', 'retorno']
 const POR_VEZ = 50
 type Venda = { id: string; cliente: string; pagamento: string }
 
@@ -44,7 +45,7 @@ export function Movimentos() {
           <div className="quem"><strong>{m.produto_nome}</strong><small>{dataHora(m.data)}, por {m.usuario_nome}{v && `, ${PAGAMENTOS[v.pagamento]}${v.cliente ? `, para ${v.cliente}` : ''}`}{m.motivo && `. ${m.motivo}`}{m.estornado && '. Estornado'}</small></div>
           <div className="dado"><strong>{m.delta > 0 ? '+' : '−'}{Math.abs(m.delta)}</strong><small>saldo {m.saldo}</small></div>
           <div className="dado">{(m.tipo === 'saida' || m.tipo === 'devolucao') && <strong>{brl(Math.abs(m.delta) * m.preco - m.desconto)}</strong>}</div>
-          <div className="acoes">{dono && m.tipo !== 'estorno' && !m.estornado && <button className="leve" onClick={() => setEstorno(m)}>Estornar</button>}</div></li> })}</ul>}
+          <div className="acoes">{dono && m.tipo !== 'estorno' && !DA_BOLSA.includes(m.tipo) && !m.estornado && <button className="leve" onClick={() => setEstorno(m)}>Estornar</button>}</div></li> })}</ul>}
     {mais && <button onClick={() => setAte(a => a + POR_VEZ)}>Ver mais</button>}
     {novo && <MovimentoForm tipo={dono ? 'entrada' : 'devolucao'} fechar={() => setNovo(false)} />}
     {estorno && <Janela titulo="Estornar" botao="Estornar" perigo fechar={() => setEstorno(null)} salvar={async () => { await rpc('estornar', { p_mov: estorno.id, p_motivo: '' }); avisar('Estornado'); setEstorno(null); recarregar() }}>
@@ -77,6 +78,6 @@ export function MovimentoForm({ tipo: t0, peca = '', fechar }: { tipo: string; p
       <Campo label="Data"><input type="date" max={hoje()} value={data} onChange={e => setData(e.target.value)} /></Campo>
       <Campo label="Motivo ou documento"><input maxLength={140} value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="NF 1234" /></Campo>
     </div>
-    {p && <p className="dica">Saldo atual: {p.qtd}.{novo !== null && ` Depois: ${novo}.`}{tipo === 'devolucao' && ' Se for troca, registre a nova peça na aba Venda.'}</p>}
+    {p && <p className="dica">Saldo atual: {p.qtd}.{novo !== null && ` Depois: ${novo}.`}{tipo === 'ajuste' && p.em_condicional > 0 && ` Conte só o que está na loja: ${p.em_condicional} em condicional.`}{tipo === 'devolucao' && ' Se for troca, registre a nova peça na aba Venda.'}</p>}
   </Janela>
 }
