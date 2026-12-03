@@ -9,9 +9,10 @@ const ERROS: Record<string, string> = {
   weak_password: 'Use uma senha mais forte, com ao menos 8 caracteres.',
   user_already_exists: 'Já existe uma conta com esse e-mail.',
   over_email_send_rate_limit: 'Muitos e-mails enviados. Espere alguns minutos.',
+  reauthentication_needed: 'Por segurança, saia, entre de novo e tente outra vez.',
   same_password: 'A nova senha precisa ser diferente da atual.',
 }
-const texto = (e: { code?: string }) => ERROS[e.code || ''] || 'Não foi possível concluir. Tente de novo.'
+export const texto = (e: { code?: string }) => ERROS[e.code || ''] || 'Não foi possível concluir. Tente de novo.'
 
 const PARTES: [Aba, string, string][] = [
   ['estoque', 'Estoque', 'cada cor e tamanho numa grade'],
@@ -65,15 +66,35 @@ export function Entrar({ loja }: { loja: Loja }) {
   )
 }
 
-export function NovaSenha({ loja, pronto }: { loja: Loja; pronto: () => void }) {
-  const [senha, setSenha] = useState(''), [msg, setMsg] = useState('')
+/** Grava a nova senha e encerra o acesso nos outros aparelhos. Devolve o erro, ou texto vazio. */
+export async function gravarSenha(senha: string, repetir: string): Promise<string> {
+  if (senha.length < 8) return 'Use uma senha com ao menos 8 caracteres.'
+  if (senha !== repetir) return 'As duas senhas precisam ser iguais.'
+  const { error } = await sb.auth.updateUser({ password: senha })
+  if (error) return texto(error)
+  await sb.auth.signOut({ scope: 'others' }).catch(() => {})
+  return ''
+}
+
+export function CamposSenha({ senha, setSenha, repetir, setRepetir }: { senha: string; setSenha: (s: string) => void; repetir: string; setRepetir: (s: string) => void }) {
+  return <>
+    <Campo label="Nova senha"><input type="password" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" /></Campo>
+    <Campo label="Repita a nova senha"><input type="password" value={repetir} onChange={e => setRepetir(e.target.value)} autoComplete="new-password" /></Campo>
+  </>
+}
+
+/** Usada no link de recuperação e no primeiro acesso com senha provisória. */
+export function NovaSenha({ loja, primeira, pronto }: { loja: Loja; primeira?: boolean; pronto: () => void }) {
+  const [senha, setSenha] = useState(''), [repetir, setRepetir] = useState(''), [msg, setMsg] = useState(''), [ocupado, setOcupado] = useState(false)
   async function enviar(e: FormEvent) {
-    e.preventDefault()
-    if (senha.length < 8) return setMsg('Use uma senha com ao menos 8 caracteres.')
-    const { error } = await sb.auth.updateUser({ password: senha })
-    if (error) setMsg(texto(error)); else pronto()
+    e.preventDefault(); setMsg(''); setOcupado(true)
+    const erro = await gravarSenha(senha, repetir)
+    setOcupado(false)
+    if (erro) setMsg(erro); else pronto()
   }
   return <Acesso loja={loja}><form className="porta" onSubmit={enviar}><h1>Crie uma nova senha</h1>
-    <Campo label="Nova senha"><input type="password" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" /></Campo>
-    <p className="erro" role="alert">{msg}</p><button className="forte cheio">Salvar senha</button></form></Acesso>
+    {primeira && <p>Sua senha atual é provisória. Escolha uma que só você saiba para começar a usar o app.</p>}
+    <CamposSenha {...{ senha, setSenha, repetir, setRepetir }} />
+    <p className="erro" role="alert">{msg}</p><button className="forte cheio" disabled={ocupado}>{ocupado ? 'Aguarde…' : 'Salvar senha'}</button>
+    {primeira && <div className="linha"><button type="button" className="leve" onClick={() => sb.auth.signOut()}>Sair</button></div>}</form></Acesso>
 }
