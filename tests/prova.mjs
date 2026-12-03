@@ -1,0 +1,30 @@
+// Estraga uma regra por vez no banco temporário. Se os testes não falharem, a prova falha.
+import { spawnSync } from 'node:child_process'
+import pg from 'pg'
+
+const url = process.env.DB_TESTE || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('A prova só roda em banco local.')
+
+const ESTRAGOS = [
+  ['vendas simultâneas sem fila', 'privado.mover', ' for update', '', /not ok .*20 vendas simultâneas/],
+  ['reenvio vende de novo', 'public.registrar_venda', 'if exists (select 1 from public.vendas where id = p_id) then return p_id; end if;', '', /not ok .*não repete no reenvio/],
+  ['vendedor vê o lucro', 'public.relatorio', `v_dono := privado.papel() = 'dono'`, 'v_dono := true', /not ok .*nem vê custos/],
+  ['vendedor dá entrada', 'public.registrar_movimento', `perform privado.exigir('dono');`, 'null;', /not ok .*não faz tarefas do dono/],
+  ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
+]
+const c = new pg.Client({ connectionString: url })
+await c.connect()
+let falhou = false
+for (const [nome, funcao, de, para, esperado] of ESTRAGOS) {
+  const { rows } = await c.query('select pg_get_functiondef($1::regproc) d', [funcao])
+  const original = rows[0].d
+  if (!original.includes(de)) throw new Error(`${nome}: trecho não encontrado em ${funcao}`)
+  await c.query(original.replace(de, () => para))
+  const r = spawnSync('node', ['--test', '--test-reporter=tap', 'tests/regras.test.mjs'], { encoding: 'utf8' })
+  await c.query(original)
+  const pegou = r.status !== 0 && esperado.test(r.stdout)
+  console.log(`${pegou ? 'PEGOU' : 'NÃO PEGOU'}: ${nome}`)
+  if (!pegou) { falhou = true; console.log(r.stdout.slice(-3000)) }
+}
+await c.end()
+process.exit(falhou ? 1 : 0)
