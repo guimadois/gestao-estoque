@@ -4,6 +4,7 @@ import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } fro
 import { MovimentoForm } from './Movimentos'
 
 type Bloco = { chave: string; cor: string; qtds: Record<string, string>; fora: string[] }
+const UNICO = 'unico'
 const novoBloco = (cor: string): Bloco => ({ chave: crypto.randomUUID(), cor, qtds: {}, fora: [] })
 const unicos = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'))
 
@@ -85,7 +86,8 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
   })
   const [tams, setTams] = useState<string[]>([])
   // Começa na última grade usada: quem cadastra calçados costuma cadastrar vários seguidos.
-  const [gradeId, setGradeId] = useState(() => { const g = localStorage.getItem('grade'); return grades.some(x => x.id === g) ? g! : '' })
+  // '' = ainda não escolheu, UNICO = peça sem tamanho.
+  const [gradeId, setGradeId] = useState(() => { const g = localStorage.getItem('grade'); return g === UNICO || grades.some(x => x.id === g) ? g! : '' })
   const grade = grades.find(g => g.id === gradeId)
   function escolherGrade(id: string) { setGradeId(id); setTams([]); localStorage.setItem('grade', id) }
   /** Com um tamanho marcado, tocar em outro marca a faixa entre os dois. Depois, cada toque marca ou tira um. */
@@ -100,7 +102,7 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
   const [blocos, setBlocos] = useState<Bloco[]>(() => [novoBloco('')])
   const [todas, setTodas] = useState('')
   const ordenados = grade ? grade.tamanhos.filter(t => tams.includes(t)) : []
-  const colunas = ordenados.length ? ordenados : ['']
+  const colunas = gradeId === UNICO ? [''] : ordenados
   const mudarBloco = (k: string, m: Partial<Bloco>) => setBlocos(bs => bs.map(b => b.chave === k ? { ...b, ...m } : b))
   const variacoes = blocos.flatMap(b => colunas.filter(t => !b.fora.includes(t)).map(t => ({ cor: b.cor.trim(), tamanho: t, qtd: b.qtds[t] || '' })))
   const pecas = variacoes.reduce((a, v) => a + (inteiro(v.qtd || '0') || 0), 0)
@@ -118,7 +120,8 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
     if (Number.isNaN(minimo)) parar('O estoque mínimo precisa ser um número inteiro.')
     if ([custo, preco].some(Number.isNaN)) parar('Confira o custo e o preço. Exemplo: 89,90')
     if (peca && !f.sku.trim()) parar('Informe o SKU.')
-    if (!peca && grade && !tams.length) parar('Marque ao menos um tamanho, ou escolha "Sem tamanho" na grade.')
+    if (!peca && !gradeId) parar('Escolha a grade de tamanho. Para peça de tamanho único, escolha "Sem tamanho".')
+    if (!peca && grade && !tams.length) parar('Marque ao menos um tamanho da grade.')
     if (!peca) {
       const nomes = blocos.map(b => b.cor.trim().toLowerCase())
       if (nomes.some((c, i) => nomes.indexOf(c) !== i)) parar('Há duas cores com o mesmo nome. Junte as quantidades num bloco só.')
@@ -154,7 +157,7 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
         <Campo label="Tamanho"><EscolheTamanho valor={f.tamanho} mudar={t => setF({ ...f, tamanho: t })} /></Campo>
         <Campo label="SKU"><input {...campo('sku')} maxLength={60} /></Campo>
       </> : <>
-        <Campo label="Grade de tamanho" largo><select value={gradeId} onChange={e => escolherGrade(e.target.value)}><option value="">Sem tamanho</option>{grades.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Campo>
+        <Campo label="Grade de tamanho" largo><select value={gradeId} onChange={e => escolherGrade(e.target.value)}>{!gradeId && <option value="">Escolha a grade</option>}{grades.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}<option value={UNICO}>Sem tamanho (peça de tamanho único)</option></select></Campo>
         {grade && <fieldset className="largo"><legend>Tamanhos</legend><div className="chips">{grade.tamanhos.map(t => <label key={t}><input type="checkbox" checked={tams.includes(t)} onChange={() => tocar(t)} /><span>{t}</span></label>)}</div>
           <p className="dica">Toque no primeiro e no último para marcar a faixa. Toque de novo para tirar um tamanho.</p></fieldset>}
         <fieldset className="largo"><legend>Cores e quantidades</legend>
@@ -162,10 +165,11 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
           <div className="blocos">{blocos.map((b, i) => <div className="bloco" key={b.chave}>
             <div className="linha"><Campo label={`Cor ${i + 1}`}><input value={b.cor} maxLength={40} list="cores" placeholder={i ? 'Penélope' : 'Branco (ou em branco: sem cor)'} onChange={e => mudarBloco(b.chave, { cor: e.target.value })} /></Campo>
               {blocos.length > 1 && <button type="button" className="leve perigo-t" onClick={() => setBlocos(blocos.filter(x => x.chave !== b.chave))}>Remover cor</button>}</div>
-            <div className="qtds">{colunas.map(t => b.fora.includes(t)
+            {!colunas.length ? <p className="dica">{gradeId ? 'Marque os tamanhos acima para informar a quantidade de cada um.' : 'Escolha a grade de tamanho acima para informar a quantidade de cada tamanho.'}</p>
+            : <div className="qtds">{colunas.map(t => b.fora.includes(t)
               ? <button key={t} type="button" className="leve volta" aria-label={`Voltar o tamanho ${t} em ${b.cor || 'sem cor'}`} onClick={() => mudarBloco(b.chave, { fora: b.fora.filter(x => x !== t) })}>+ {t}</button>
               : <div key={t} className="cel"><label><span>{t || 'Quantidade'}</span><input inputMode="numeric" value={b.qtds[t] || ''} placeholder="0" onChange={e => mudarBloco(b.chave, { qtds: { ...b.qtds, [t]: e.target.value } })} /></label>
-                {t && <button type="button" className="leve" aria-label={`Sem o tamanho ${t} em ${b.cor || 'sem cor'}`} onClick={() => mudarBloco(b.chave, { fora: [...b.fora, t] })}>sem</button>}</div>)}</div>
+                {t && <button type="button" className="leve" aria-label={`Sem o tamanho ${t} em ${b.cor || 'sem cor'}`} onClick={() => mudarBloco(b.chave, { fora: [...b.fora, t] })}>sem</button>}</div>)}</div>}
           </div>)}</div>
           <div className="linha"><button type="button" onClick={() => setBlocos([...blocos, novoBloco('')])}>+ Adicionar cor</button>
             <span className="vao" /><input className="curto" aria-label="Quantidade para todas" inputMode="numeric" placeholder="Qtd." value={todas} onChange={e => setTodas(e.target.value)} />
