@@ -440,20 +440,65 @@ test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(asyn
   const bruto = async () => (await s.como('dono', 'select baixar_backup() b'))[0].b
   const ler = b => { const { gerado, ...x } = b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const b = await bruto()
-  assert.equal(b.versao, 2); assert.ok(b.bolsas.length && b.bolsa_itens.length)
+  assert.equal(b.versao, 3); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
   const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
   await limpar()
   await s.como('dono', 'select restaurar_backup($1)', [b])
   assert.deepEqual(ler(await bruto()), ler(b))
   await s.como('vendedor', FECHA, fecha(id, [[a, 1, 0]]))
   await limpar()
-  const { bolsas, bolsa_itens, ...v1 } = { ...b, versao: 1 }
+  const { bolsas, bolsa_itens, grades, ...v1 } = { ...b, versao: 1 }
   v1.produtos = v1.produtos.map(({ em_condicional, ...p }) => p)
   v1.vendas = v1.vendas.map(({ bolsa_id, ...x }) => x)
   v1.movimentos = v1.movimentos.filter(m => !m.bolsa_id).map(({ bolsa_id, ...x }) => x)
   v1.movimento_custos = v1.movimento_custos.filter(c => v1.movimentos.some(m => m.id === c.movimento_id))
   await s.como('dono', 'select restaurar_backup($1)', [v1])
   assert.equal(await fora(s, a), 0)
+}))
+
+// ---------- Grades de tamanho ----------
+const GRADE = 'select salvar_grade($1,$2,$3)'
+const tamanhosDe = async (s, id) => (await s.como('admin', 'select tamanhos from grades where id=$1', [id]))[0]?.tamanhos
+
+test('grades: só dono mexe, todos leem', () => sessao(async s => {
+  const id = uuid()
+  await s.como('dono', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['32', '33', '34']])
+  for (const quem of ['vendedor', 'leitor']) {
+    await s.nega(quem, '42501', GRADE, [uuid(), 'Outra', ['P']])
+    await s.nega(quem, '42501', GRADE, [id, 'Calçados', ['P']])
+    await s.nega(quem, '42501', 'select excluir_grade($1)', [id])
+    await s.nega(quem, '42501', `update grades set tamanhos = '{X}'`)
+    assert.ok((await s.como(quem, 'select id from grades where id=$1', [id])).length)
+  }
+  await s.nega('pendente', '42501', GRADE, [uuid(), 'Outra', ['P']])
+  assert.equal((await s.como('pendente', 'select * from grades')).length, 0)
+  await s.nega('anonimo', '42501', 'select * from grades')
+  await s.como('mantenedor', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['32', '33', '34', '35']])
+  assert.deepEqual(await tamanhosDe(s, id), ['32', '33', '34', '35'])
+}))
+
+test('grade recusa tamanho repetido, meio número e nome repetido', () => sessao(async s => {
+  const id = uuid(), nome = 'Roupas ' + id.slice(0, 8)
+  await s.como('dono', GRADE, [id, nome, [' PP ', 'P', 'GG2']])
+  assert.deepEqual(await tamanhosDe(s, id), ['PP', 'P', 'GG2'])
+  await s.nega('dono', /repetido/, GRADE, [uuid(), 'Outra', ['P', 'M', 'p']])
+  await s.nega('dono', /Meio número/, GRADE, [uuid(), 'Outra', ['34', '34,5']])
+  await s.nega('dono', /Meio número/, GRADE, [uuid(), 'Outra', ['34.5']])
+  await s.nega('dono', /em branco/, GRADE, [uuid(), 'Outra', ['P', ' ']])
+  await s.nega('dono', /de 1 a 60/, GRADE, [uuid(), 'Outra', []])
+  await s.nega('dono', /Já existe uma grade/, GRADE, [uuid(), nome.toUpperCase(), ['P']])
+  await s.como('dono', GRADE, [id, nome, ['P']]) // a própria grade pode manter o nome
+  assert.deepEqual(await tamanhosDe(s, id), ['P'])
+}))
+
+test('excluir grade não muda as peças', () => sessao(async s => {
+  const id = uuid(), marca = uuid()
+  await s.como('dono', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['35', '36']])
+  await s.como('dono', 'select cadastrar_produtos($1,$2,$3)', [{ nome: 'Tênis', marca, preco: 100 }, JSON.stringify([{ cor: 'Preto', tamanho: '35', sku: uuid() }]), 2])
+  await s.como('dono', 'select excluir_grade($1)', [id])
+  assert.equal(await tamanhosDe(s, id), undefined)
+  assert.deepEqual(await s.como('admin', 'select tamanho, qtd from produtos where marca=$1', [marca]), [{ tamanho: '35', qtd: 2 }])
+  await s.nega('dono', /não encontrada/, 'select excluir_grade($1)', [id])
 }))
 
 // ---------- Ao mesmo tempo: cada pessoa em sua própria conexão ----------

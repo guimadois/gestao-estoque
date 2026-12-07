@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { brl, casa, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, ordemTam, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, TAMS, valor, type Produto } from './lib'
-import { Campo, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
+import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
+import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
 const unicos = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'))
@@ -42,7 +42,7 @@ export function Estoque() {
       <input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} />
       {filtro('Marca', marca, setMarca, unicos(produtos.map(p => p.marca)))}
       {filtro('Categoria', cat, setCat, unicos(produtos.map(p => p.categoria)))}
-      {filtro('Tamanho', tam, setTam, [...new Set(produtos.map(p => p.tamanho).filter(Boolean))].sort((a, b) => ordemTam(a) - ordemTam(b)))}
+      {filtro('Tamanho', tam, setTam, [...new Set(produtos.map(p => p.tamanho).filter(Boolean))].sort(compararTam))}
       <select aria-label="Situação" value={sit} onChange={e => setSit(e.target.value)}><option value="">Situação</option>{Object.entries(SIT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       <div className="alterna" role="group" aria-label="Forma de ver">{(['grade', 'lista'] as const).map(m => <button key={m} aria-pressed={modo === m} onClick={() => setModo(m)}>{m === 'grade' ? 'Grade' : 'Lista'}</button>)}</div>
     </div>
@@ -51,7 +51,7 @@ export function Estoque() {
       : modo === 'grade' ? <>
         {vende && <p className="dica">Toque em um número para pôr a peça na venda.{dono && ' Toque na cor para editar.'}</p>}
         <div className="modelos">{[...grupos.values()].map(ps => {
-          const tams = [...new Set(ps.map(p => p.tamanho))].sort((a, b) => ordemTam(a) - ordemTam(b)), cores = [...new Set(ps.map(p => p.cor))]
+          const tams = [...new Set(ps.map(p => p.tamanho))].sort(compararTam), cores = [...new Set(ps.map(p => p.cor))]
           return <section className="modelo" key={ps[0].id}>
             <header><Foto foto={ps.find(p => p.foto)?.foto || null} nome={ps[0].nome} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças</p></div></header>
             <div className="rola"><table className="grade"><thead><tr><td />{tams.map(t => <th key={t} scope="col">{t || 'Único'}</th>)}</tr></thead>
@@ -74,7 +74,7 @@ export function Estoque() {
 }
 
 function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produto; fechar: () => void; abrir: (f: { id?: Produto; base?: Produto }) => void }) {
-  const { produtos, recarregar, avisar } = useApp()
+  const { produtos, grades, recarregar, avisar } = useApp()
   const o = peca || base
   const [f, setF] = useState({
     nome: o?.nome || '', marca: o?.marca || '', categoria: o?.categoria || '', colecao: o?.colecao || '', local: o?.local || '', fornecedor: o?.fornecedor || '',
@@ -82,6 +82,18 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
     cor: peca?.cor || '', tamanho: peca?.tamanho || '', sku: peca?.sku || '', cores: '',
   })
   const [tams, setTams] = useState<string[]>([])
+  // Começa na última grade usada: quem cadastra calçados costuma cadastrar vários seguidos.
+  const [gradeId, setGradeId] = useState(() => { const g = localStorage.getItem('grade'); return grades.some(x => x.id === g) ? g! : '' })
+  const grade = grades.find(g => g.id === gradeId)
+  function escolherGrade(id: string) { setGradeId(id); setTams([]); localStorage.setItem('grade', id) }
+  /** Com um tamanho marcado, tocar em outro marca a faixa entre os dois. Depois, cada toque marca ou tira um. */
+  function tocar(t: string) {
+    if (!grade) return
+    if (tams.includes(t)) return setTams(tams.filter(x => x !== t))
+    if (tams.length !== 1) return setTams([...tams, t])
+    const [a, b] = [grade.tamanhos.indexOf(tams[0]), grade.tamanhos.indexOf(t)].sort((x, y) => x - y)
+    setTams(grade.tamanhos.slice(a, b + 1))
+  }
   const [foto, setFoto] = useState<string | null>(o?.foto || null)
   const [arquivo, setArquivo] = useState<File | null>(null)
   const [naCor, setNaCor] = useState(true)
@@ -97,6 +109,7 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
     if ([minimo, qtd].some(Number.isNaN)) parar('Quantidade e estoque mínimo precisam ser números inteiros.')
     if ([custo, preco].some(Number.isNaN)) parar('Confira o custo e o preço. Exemplo: 89,90')
     if (peca && !f.sku.trim()) parar('Informe o SKU.')
+    if (!peca && grade && !tams.length) parar('Marque ao menos um tamanho, ou escolha "Sem tamanho" na grade.')
     const nova = arquivo ? await enviarFoto(arquivo) : foto
     const dados = { ...f, minimo, custo, preco, foto: nova || '' }
     try {
@@ -123,10 +136,12 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
       <datalist id="cats">{unicos(produtos.map(p => p.categoria)).map(m => <option key={m} value={m} />)}</datalist>
       {peca ? <>
         <Campo label="Cor"><input {...campo('cor')} maxLength={40} /></Campo>
-        <Campo label="Tamanho"><select {...campo('tamanho')}><option value="">Sem tamanho</option>{TAMS.map(t => <option key={t}>{t}</option>)}</select></Campo>
+        <Campo label="Tamanho"><EscolheTamanho valor={f.tamanho} mudar={t => setF({ ...f, tamanho: t })} /></Campo>
         <Campo label="SKU"><input {...campo('sku')} maxLength={60} /></Campo>
       </> : <>
-        <fieldset className="largo"><legend>Tamanhos</legend><div className="chips">{TAMS.map(t => <label key={t}><input type="checkbox" checked={tams.includes(t)} onChange={e => setTams(e.target.checked ? [...tams, t] : tams.filter(x => x !== t))} /><span>{t}</span></label>)}</div></fieldset>
+        <Campo label="Grade de tamanho" largo><select value={gradeId} onChange={e => escolherGrade(e.target.value)}><option value="">Sem tamanho</option>{grades.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Campo>
+        {grade && <fieldset className="largo"><legend>Tamanhos</legend><div className="chips">{grade.tamanhos.map(t => <label key={t}><input type="checkbox" checked={tams.includes(t)} onChange={() => tocar(t)} /><span>{t}</span></label>)}</div>
+          <p className="dica">Toque no primeiro e no último para marcar a faixa. Toque de novo para tirar um tamanho.</p></fieldset>}
         <Campo label="Cores, separadas por vírgula" largo><input {...campo('cores')} maxLength={200} placeholder="Preto, Rosa, Verde" /></Campo>
         <Campo label="Quantidade inicial de cada"><input {...campo('qtd')} inputMode="numeric" /></Campo>
       </>}
