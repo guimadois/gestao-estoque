@@ -12,6 +12,8 @@ const ESTRAGOS = [
   ['vendedor dá entrada', 'public.registrar_movimento', `perform privado.exigir('dono');`, 'null;', /not ok .*não faz tarefas do dono/],
   ['senha provisória dá acesso', 'privado.papel', ' and not trocar_senha', '', /not ok .*senha provisória/],
   ['dono mexe no admin', 'public.salvar_perfil', ` and papel <> 'admin'`, '', /not ok .*ninguém vê, muda nem cria admin/],
+  ['reenvio fecha a bolsa de novo', 'public.fechar_bolsa', 'if found and v_bolsa = p_bolsa then return; end if;', '', /not ok .*reenviar a bolsa/],
+  ['peça na bolsa some da conta', 'privado.mover', "in ('condicional','retorno') then p_delta", "in ('condicional','retorno') then 0", /not ok .*3 peças, 2 devolvidas/],
   ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
 ]
 const c = new pg.Client({ connectionString: url })

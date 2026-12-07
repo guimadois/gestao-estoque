@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { ordem, paraCampo, sb, tudo, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
+import { diasDeAtraso, ordem, paraCampo, sb, tudo, type Bolsa, type BolsaItem, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
 import { AppCtx, type Item } from './ui'
 import { Menu, useRecolhido, type Aba, type ItemMenu } from './Menu'
 import { Entrar, NovaSenha } from './Entrar'
 import { Estoque } from './Estoque'
 import { Venda } from './Venda'
+import { Condicionais } from './Condicionais'
 import { Movimentos } from './Movimentos'
 import { Encomendas, Reposicao } from './Encomendas'
 import { Relatorios } from './Relatorios'
@@ -69,6 +70,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   const [recolhido, alternar] = useRecolhido()
   const [produtos, setProdutos] = useState<Produto[] | null>(null)
   const [encomendas, setEncomendas] = useState<Encomenda[]>([])
+  const [bolsas, setBolsas] = useState<Bolsa[]>([])
   const [versao, setVersao] = useState(0)
   const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState(false)
@@ -80,14 +82,19 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   const recarregar = useCallback(async () => {
     const n = ++pedido.current
     try {
-      const [ps, cs, es] = await Promise.all([
+      const [ps, cs, es, bs, bi] = await Promise.all([
         tudo<Produto>('produtos'),
         dono ? tudo<{ produto_id: string; custo: number; fornecedor: string }>('produto_custos', 'produto_id') : [],
         vende ? tudo<Encomenda>('encomendas') : [],
+        vende ? tudo<Omit<Bolsa, 'itens'>>('bolsas') : [],
+        vende ? tudo<BolsaItem>('bolsa_itens') : [],
       ])
       if (n !== pedido.current) return
       const custos = new Map(cs.map(c => [c.produto_id, c]))
       setProdutos(ps.filter(p => !p.arquivado).map(p => ({ ...p, custo: custos.get(p.id)?.custo, fornecedor: custos.get(p.id)?.fornecedor })).sort(ordem))
+      const itens = new Map<string, BolsaItem[]>()
+      bi.forEach(i => itens.set(i.bolsa_id, [...(itens.get(i.bolsa_id) || []), i]))
+      setBolsas(bs.map(b => ({ ...b, itens: itens.get(b.id) || [] })))
       setEncomendas(es); setErro(false); setVersao(v => v + 1)
     } catch { if (n === pedido.current) setErro(true) }
   }, [dono, vende])
@@ -97,7 +104,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     let t: ReturnType<typeof setTimeout>
     const depois = () => { clearTimeout(t); t = setTimeout(recarregar, 400) }
     const canal = sb.channel('estoque')
-    for (const table of ['produtos', 'encomendas', 'movimentos']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
+    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
     canal.subscribe()
     const voltar = () => { if (!document.hidden) depois() }
     document.addEventListener('visibilitychange', voltar)
@@ -110,11 +117,13 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
       : [...c, { produto_id: p.id, qtd: '1', preco: paraCampo(p.preco) }])
     avisar(`${[p.nome, p.cor, p.tamanho].filter(Boolean).join(', ')} na venda`)
   }
+  const atrasadas = bolsas.filter(b => diasDeAtraso(b) > 0).length
   const abertas = encomendas.filter(e => e.status !== 'recebido').length
   const itens: ItemMenu[] = [
     { aba: 'estoque', texto: 'Estoque', grupo: 'Dia a dia' },
     ...(vende ? [{ aba: 'venda', texto: 'Venda', grupo: 'Dia a dia', conta: carrinho.length } as ItemMenu] : []),
     { aba: 'movimentos', texto: 'Histórico', grupo: 'Dia a dia' },
+    ...(vende ? [{ aba: 'condicionais', texto: 'Condicionais', grupo: 'Dia a dia', conta: atrasadas } as ItemMenu] : []),
     ...(vende ? [{ aba: 'encomendas', texto: 'Encomendas', grupo: 'Compras', conta: abertas } as ItemMenu] : []),
     { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
     { aba: 'relatorios', texto: 'Relatórios', grupo: 'Gestão' },
@@ -122,7 +131,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   ]
   const ir = (a: Aba) => { setAba(a); window.scrollTo(0, 0) }
   return (
-    <AppCtx.Provider value={{ perfil, loja, produtos: produtos || [], encomendas, versao, dono, vende, recarregar, recarregarLoja, avisar, carrinho, setCarrinho, vender }}>
+    <AppCtx.Provider value={{ perfil, loja, produtos: produtos || [], encomendas, bolsas, versao, dono, vende, recarregar, recarregarLoja, avisar, carrinho, setCarrinho, vender }}>
       <div className={recolhido ? 'recolhido' : undefined}>
       <Menu itens={itens} aba={aba} ir={ir} loja={loja} perfil={perfil} recolhido={recolhido} alternar={alternar} />
       <div className="conteudo">
@@ -132,6 +141,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
           {aba === 'estoque' && <Estoque />}
           {aba === 'venda' && <Venda />}
           {aba === 'movimentos' && <Movimentos />}
+          {aba === 'condicionais' && <Condicionais />}
           {aba === 'encomendas' && <Encomendas />}
           {aba === 'reposicao' && <Reposicao />}
           {aba === 'relatorios' && <Relatorios />}

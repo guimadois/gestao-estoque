@@ -79,7 +79,7 @@ export function Reposicao() {
   const aberto = (id: string) => encomendas.filter(e => e.produto_id === id && e.status !== 'recebido').reduce((a, e) => a + e.qtd, 0)
   const lista = produtos.filter(p => p.minimo > 0 && situacao(p) !== 'ok').map(p => {
     const ja = aberto(p.id)
-    return { p, ja, comprar: Math.max(0, Math.max(p.minimo * 2, vendido?.[p.id] || 0) - p.qtd - ja) }
+    return { p, ja, comprar: Math.max(0, Math.max(p.minimo * 2, vendido?.[p.id] || 0) - p.qtd - p.em_condicional - ja) }
   })
   const falta = lista.filter(l => l.comprar > 0)
   async function encomendar(xs: { p: Produto; comprar: number }[]) {
@@ -91,7 +91,7 @@ export function Reposicao() {
     <Titulo grupo="Compras" acoes={<>{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</>}>Reposição</Titulo>
     <p className="dica">Peças no mínimo ou abaixo dele. A sugestão cobre o dobro do mínimo ou o que saiu em 30 dias, o que for maior.{dono && falta.length > 0 && ` Custo estimado: ${brl(falta.reduce((a, l) => a + l.comprar * (l.p.custo || 0), 0))}.`}</p>
     {erro && <div className="faixa" role="alert">Não foi possível calcular as vendas recentes. Recarregue a página.</div>}
-    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} nome={p.nome} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
+    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} nome={p.nome} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{p.em_condicional > 0 && `, ${p.em_condicional} em condicional`}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
       <div className="dado"><strong>{comprar || '–'}</strong><small>comprar</small></div><div className="acoes">{vende && comprar > 0 && <button disabled={ocupado || !vendido} onClick={() => encomendar([{ p, comprar }])}>Encomendar</button>}</div></li>)}</ul>}
   </>
 }

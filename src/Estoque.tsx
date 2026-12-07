@@ -1,29 +1,31 @@
 import { useState } from 'react'
-import { brl, casa, gerarSku, enviarFoto, hoje, baixar, inteiro, ordemTam, paraCampo, rotulo, rpc, sb, situacao, SIT, TAMS, valor, type Produto } from './lib'
+import { brl, casa, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, ordemTam, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, TAMS, valor, type Produto } from './lib'
 import { Campo, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
 const unicos = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'))
 
 export function Estoque() {
-  const { produtos, dono, vende, vender } = useApp()
+  const { produtos, bolsas, dono, vende, vender } = useApp()
   const [q, setQ] = useState(''), [marca, setMarca] = useState(''), [cat, setCat] = useState(''), [tam, setTam] = useState(''), [sit, setSit] = useState('')
   const [modo, setModo] = useState<'grade' | 'lista'>('grade')
   const [form, setForm] = useState<{ id?: Produto; base?: Produto } | null>(null)
   const [entrada, setEntrada] = useState<Produto | null>(null)
   const lista = produtos.filter(p => casa(p, q) && (!marca || p.marca === marca) && (!cat || p.categoria === cat) && (!tam || p.tamanho === tam) && (!sit || situacao(p) === sit))
   const soma = (f: (p: Produto) => number) => lista.reduce((a, p) => a + f(p), 0)
+  const comQuem = (p: Produto) => bolsas.flatMap(b => b.itens.filter(i => !b.fechada_em && i.produto_id === p.id && pendente(i) > 0)
+    .map(i => `${pendente(i)} com ${b.cliente}, até ${diaCurto(b.prazo)}`))
   const filtro = (nome: string, v: string, set: (s: string) => void, ops: string[]) => ops.length > 0 &&
     <select aria-label={nome} value={v} onChange={e => set(e.target.value)}><option value="">{nome}</option>{ops.map(o => <option key={o}>{o}</option>)}</select>
 
   function csv() {
-    const cab = ['SKU', 'Modelo', 'Marca', 'Cor', 'Tamanho', 'Categoria', 'Coleção', 'Quantidade', 'Mínimo', 'Preço', 'Local', ...(dono ? ['Custo', 'Fornecedor'] : [])]
+    const cab = ['SKU', 'Modelo', 'Marca', 'Cor', 'Tamanho', 'Categoria', 'Coleção', 'Quantidade', 'Em condicional', 'Mínimo', 'Preço', 'Local', ...(dono ? ['Custo', 'Fornecedor'] : [])]
     const cel = (v: unknown) => {
       let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '')
       if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // a planilha não executa o texto como fórmula
       return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
     }
-    const linhas = lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])].map(cel).join(';'))
+    const linhas = lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.em_condicional, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])].map(cel).join(';'))
     baixar(`estoque-${hoje()}.csv`, '﻿' + cab.join(';') + '\n' + linhas.join('\n'), 'text/csv')
   }
 
@@ -32,8 +34,9 @@ export function Estoque() {
   return <>
     <Titulo grupo="Dia a dia" acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
       {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</>}>Estoque</Titulo>
-    <dl className="contas"><div className="um"><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>A preço de venda</dt><dd>{brl(soma(p => p.qtd * p.preco))}</dd></div>
-      {dono && <div><dt>Pelo custo</dt><dd>{brl(soma(p => p.qtd * (p.custo || 0)))}</dd></div>}
+    <dl className="contas"><div className="um"><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>A preço de venda</dt><dd>{brl(soma(p => (p.qtd + p.em_condicional) * p.preco))}</dd></div>
+      {dono && <div><dt>Pelo custo</dt><dd>{brl(soma(p => (p.qtd + p.em_condicional) * (p.custo || 0)))}</dd></div>}
+      <div><dt>Em condicional</dt><dd>{soma(p => p.em_condicional)}</dd></div>
       <div className="um"><dt>Estoque baixo</dt><dd>{lista.filter(p => situacao(p) === 'baixo').length}</dd></div><div className="um"><dt>Esgotadas</dt><dd>{lista.filter(p => situacao(p) === 'zerado').length}</dd></div></dl>
     <div className="filtros">
       <input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} />
@@ -56,11 +59,12 @@ export function Estoque() {
                 {tams.map(t => { const p = ps.find(x => x.cor === cor && x.tamanho === t)
                   if (!p) return <td key={t} className="sem">–</td>
                   const s = situacao(p), dica = `${rotulo(p)}: ${p.qtd} em estoque, ${SIT[s].toLowerCase()}`
-                  return <td key={t}>{vende ? <button className={'tag ' + s} disabled={p.qtd <= 0} aria-label={`Vender ${dica}`} title={dica} onClick={() => vender(p)}>{p.qtd}</button> : <span className={'tag ' + s} title={dica}>{p.qtd}</span>}</td> })}</tr>)}</tbody></table></div>
+                  return <td key={t}>{vende ? <button className={'tag ' + s} disabled={p.qtd <= 0} aria-label={`Vender ${dica}`} title={dica} onClick={() => vender(p)}>{p.qtd}</button> : <span className={'tag ' + s} title={dica}>{p.qtd}</span>}{p.em_condicional > 0 && <small className="fora">+{p.em_condicional} fora</small>}</td> })}</tr>)}</tbody></table></div>
+            {ps.some(p => p.em_condicional > 0) && <div className="condicional"><strong>Em condicional</strong>{ps.filter(p => p.em_condicional > 0).map(p => <small key={p.id}>{[p.cor, p.tamanho].filter(Boolean).join(', ') || p.nome}: {vende ? comQuem(p).join('; ') : p.em_condicional}</small>)}</div>}
           </section> })}</div></>
       : <ul className="linhas">{lista.map(p => { const s = situacao(p), mg = p.preco > 0 && p.custo !== undefined ? Math.round((p.preco - p.custo) / p.preco * 100) : null
         return <li key={p.id}><Foto foto={p.foto} nome={p.nome} p />
-          <div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}{p.marca && `, ${p.marca}`}{p.local && `, em ${p.local}`}</small></div>
+          <div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}{p.marca && `, ${p.marca}`}{p.local && `, em ${p.local}`}</small>{p.em_condicional > 0 && <small>+{p.em_condicional} em condicional{vende && `: ${comQuem(p).join('; ')}`}</small>}</div>
           <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
           <div className="dado"><strong>{brl(p.preco)}</strong>{dono && <small>custo {brl(p.custo || 0)}{mg !== null && `, margem ${mg}%`}</small>}</div>
           <div className="acoes">{vende && <button className="forte" disabled={p.qtd <= 0} onClick={() => vender(p)}>Vender</button>}{dono && <><button onClick={() => setEntrada(p)}>Entrada</button><button onClick={() => setForm({ id: p })}>Editar</button></>}</div></li> })}</ul>}

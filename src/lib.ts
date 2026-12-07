@@ -8,12 +8,17 @@ export type Loja = { nome: string; cor: string; logo: string | null }
 export type Produto = {
   id: string; nome: string; marca: string; categoria: string; colecao: string; cor: string; tamanho: string
   sku: string; qtd: number; minimo: number; preco: number; local: string; foto: string | null
-  arquivado: boolean; custo?: number; fornecedor?: string
+  arquivado: boolean; em_condicional: number; custo?: number; fornecedor?: string
 }
 export type Encomenda = {
   id: string; produto_id: string | null; marca: string; nome: string; cor: string; tamanho: string; qtd: number
   cliente: string; obs: string; status: 'apedir' | 'pedido' | 'recebido'
   criada_em: string; pedida_em: string | null; recebida_em: string | null
+}
+export type BolsaItem = { id: string; bolsa_id: string; produto_id: string; qtd: number; preco: number; devolvida: number; vendida: number }
+export type Bolsa = {
+  id: string; cliente: string; telefone: string; saida: string; prazo: string
+  aberta_por_nome: string; fechada_em: string | null; fechada_por_nome: string | null; itens: BolsaItem[]
 }
 export type Movimento = {
   id: number; produto_id: string; produto_nome: string; sku: string; tipo: string; delta: number; saldo: number
@@ -39,6 +44,11 @@ export const hoje = () => diaSP()
 export const diasAtras = (n: number) => diaSP(new Date(Date.now() - n * 864e5))
 export const dataHora = (s: string) => new Date(s).toLocaleString('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' })
 export const dataCurta = (s: string) => new Date(s).toLocaleDateString('pt-BR', { timeZone: FUSO })
+/** Dia sem hora, como "2026-12-06". */
+export const diaCurto = (dia: string) => dataCurta(dia + 'T12:00:00-03:00')
+export const pendente = (i: BolsaItem) => i.qtd - i.devolvida - i.vendida
+/** No dia do prazo a bolsa ainda não está atrasada. */
+export const diasDeAtraso = (b: Bolsa) => b.fechada_em ? 0 : Math.max(0, Math.round((Date.parse(hoje()) - Date.parse(b.prazo)) / 864e5))
 /** Dia escolhido no formulário. Hoje vira nulo: o servidor usa a hora exata. */
 export const dataIso = (dia: string) => (!dia || dia === hoje() ? null : dia + 'T12:00:00-03:00')
 
