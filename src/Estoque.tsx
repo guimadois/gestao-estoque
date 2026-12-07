@@ -3,6 +3,8 @@ import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixar, i
 import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
+type Bloco = { chave: string; cor: string; qtds: Record<string, string>; fora: string[] }
+const novoBloco = (cor: string): Bloco => ({ chave: crypto.randomUUID(), cor, qtds: {}, fora: [] })
 const unicos = (a: string[]) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'))
 
 export function Estoque() {
@@ -78,8 +80,8 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
   const o = peca || base
   const [f, setF] = useState({
     nome: o?.nome || '', marca: o?.marca || '', categoria: o?.categoria || '', colecao: o?.colecao || '', local: o?.local || '', fornecedor: o?.fornecedor || '',
-    minimo: String(o?.minimo ?? 2), custo: paraCampo(o?.custo), preco: paraCampo(o?.preco), qtd: '0',
-    cor: peca?.cor || '', tamanho: peca?.tamanho || '', sku: peca?.sku || '', cores: '',
+    minimo: String(o?.minimo ?? 2), custo: paraCampo(o?.custo), preco: paraCampo(o?.preco),
+    cor: peca?.cor || '', tamanho: peca?.tamanho || '', sku: peca?.sku || '',
   })
   const [tams, setTams] = useState<string[]>([])
   // Começa na última grade usada: quem cadastra calçados costuma cadastrar vários seguidos.
@@ -94,30 +96,43 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
     const [a, b] = [grade.tamanhos.indexOf(tams[0]), grade.tamanhos.indexOf(t)].sort((x, y) => x - y)
     setTams(grade.tamanhos.slice(a, b + 1))
   }
+  // Cada bloco é uma cor com a quantidade de cada tamanho. Cor em branco vale como "sem cor".
+  const [blocos, setBlocos] = useState<Bloco[]>(() => [novoBloco('')])
+  const [todas, setTodas] = useState('')
+  const ordenados = grade ? grade.tamanhos.filter(t => tams.includes(t)) : []
+  const colunas = ordenados.length ? ordenados : ['']
+  const mudarBloco = (k: string, m: Partial<Bloco>) => setBlocos(bs => bs.map(b => b.chave === k ? { ...b, ...m } : b))
+  const variacoes = blocos.flatMap(b => colunas.filter(t => !b.fora.includes(t)).map(t => ({ cor: b.cor.trim(), tamanho: t, qtd: b.qtds[t] || '' })))
+  const pecas = variacoes.reduce((a, v) => a + (inteiro(v.qtd || '0') || 0), 0)
   const [foto, setFoto] = useState<string | null>(o?.foto || null)
   const [arquivo, setArquivo] = useState<File | null>(null)
   const [naCor, setNaCor] = useState(true)
   const [excluir, setExcluir] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
-  const cores = f.cores.split(',').map(s => s.trim()).filter((v, i, a) => v && a.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i)
-  const n = Math.max(1, cores.length) * Math.max(1, tams.length)
+  const n = variacoes.length
   const lucro = valor(f.preco) - valor(f.custo)
 
   async function salvar() {
     if (!f.nome.trim()) parar('Informe o nome do modelo.')
-    const minimo = inteiro(f.minimo), custo = valor(f.custo), preco = valor(f.preco), qtd = inteiro(f.qtd)
-    if ([minimo, qtd].some(Number.isNaN)) parar('Quantidade e estoque mínimo precisam ser números inteiros.')
+    const minimo = inteiro(f.minimo), custo = valor(f.custo), preco = valor(f.preco)
+    if (Number.isNaN(minimo)) parar('O estoque mínimo precisa ser um número inteiro.')
     if ([custo, preco].some(Number.isNaN)) parar('Confira o custo e o preço. Exemplo: 89,90')
     if (peca && !f.sku.trim()) parar('Informe o SKU.')
     if (!peca && grade && !tams.length) parar('Marque ao menos um tamanho, ou escolha "Sem tamanho" na grade.')
+    if (!peca) {
+      const nomes = blocos.map(b => b.cor.trim().toLowerCase())
+      if (nomes.some((c, i) => nomes.indexOf(c) !== i)) parar('Há duas cores com o mesmo nome. Junte as quantidades num bloco só.')
+      if (!n) parar('Deixe ao menos um tamanho em alguma cor.')
+      if (variacoes.some(v => Number.isNaN(inteiro(v.qtd || '0')))) parar('As quantidades precisam ser números inteiros.')
+    }
     const nova = arquivo ? await enviarFoto(arquivo) : foto
     const dados = { ...f, minimo, custo, preco, foto: nova || '' }
     try {
       if (peca) await rpc('editar_produto', { p_id: peca.id, p_dados: dados, p_foto_na_cor: naCor && (nova || '') !== (peca.foto || '') })
       else {
         const usados = new Set(produtos.map(p => p.sku))
-        const vs = (cores.length ? cores : ['']).flatMap(cor => (tams.length ? tams : ['']).map(tamanho => ({ cor, tamanho, sku: gerarSku(f.nome, cor, tamanho, usados) })))
-        await rpc('cadastrar_produtos', { p_dados: dados, p_variacoes: vs, p_qtd: qtd })
+        const vs = variacoes.map(v => ({ ...v, qtd: inteiro(v.qtd || '0'), sku: gerarSku(f.nome, v.cor, v.tamanho, usados) }))
+        await rpc('cadastrar_produtos', { p_dados: dados, p_variacoes: vs })
       }
     } catch (e) { if (arquivo && nova) sb.storage.from('fotos').remove([nova]); throw e }
     avisar(peca ? 'Peça salva' : n > 1 ? `${n} variações cadastradas` : 'Peça cadastrada')
@@ -142,8 +157,20 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
         <Campo label="Grade de tamanho" largo><select value={gradeId} onChange={e => escolherGrade(e.target.value)}><option value="">Sem tamanho</option>{grades.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Campo>
         {grade && <fieldset className="largo"><legend>Tamanhos</legend><div className="chips">{grade.tamanhos.map(t => <label key={t}><input type="checkbox" checked={tams.includes(t)} onChange={() => tocar(t)} /><span>{t}</span></label>)}</div>
           <p className="dica">Toque no primeiro e no último para marcar a faixa. Toque de novo para tirar um tamanho.</p></fieldset>}
-        <Campo label="Cores, separadas por vírgula" largo><input {...campo('cores')} maxLength={200} placeholder="Preto, Rosa, Verde" /></Campo>
-        <Campo label="Quantidade inicial de cada"><input {...campo('qtd')} inputMode="numeric" /></Campo>
+        <fieldset className="largo"><legend>Cores e quantidades</legend>
+          <datalist id="cores">{unicos(produtos.map(p => p.cor)).map(c => <option key={c} value={c} />)}</datalist>
+          <div className="blocos">{blocos.map((b, i) => <div className="bloco" key={b.chave}>
+            <div className="linha"><Campo label={`Cor ${i + 1}`}><input value={b.cor} maxLength={40} list="cores" placeholder={i ? 'Penélope' : 'Branco (ou em branco: sem cor)'} onChange={e => mudarBloco(b.chave, { cor: e.target.value })} /></Campo>
+              {blocos.length > 1 && <button type="button" className="leve perigo-t" onClick={() => setBlocos(blocos.filter(x => x.chave !== b.chave))}>Remover cor</button>}</div>
+            <div className="qtds">{colunas.map(t => b.fora.includes(t)
+              ? <button key={t} type="button" className="leve volta" aria-label={`Voltar o tamanho ${t} em ${b.cor || 'sem cor'}`} onClick={() => mudarBloco(b.chave, { fora: b.fora.filter(x => x !== t) })}>+ {t}</button>
+              : <div key={t} className="cel"><label><span>{t || 'Quantidade'}</span><input inputMode="numeric" value={b.qtds[t] || ''} placeholder="0" onChange={e => mudarBloco(b.chave, { qtds: { ...b.qtds, [t]: e.target.value } })} /></label>
+                {t && <button type="button" className="leve" aria-label={`Sem o tamanho ${t} em ${b.cor || 'sem cor'}`} onClick={() => mudarBloco(b.chave, { fora: [...b.fora, t] })}>sem</button>}</div>)}</div>
+          </div>)}</div>
+          <div className="linha"><button type="button" onClick={() => setBlocos([...blocos, novoBloco('')])}>+ Adicionar cor</button>
+            <span className="vao" /><input className="curto" aria-label="Quantidade para todas" inputMode="numeric" placeholder="Qtd." value={todas} onChange={e => setTodas(e.target.value)} />
+            <button type="button" disabled={!todas.trim()} onClick={() => { setBlocos(blocos.map(b => ({ ...b, qtds: Object.fromEntries(colunas.map(t => [t, todas.trim()])) }))); setTodas('') }}>Preencher todas</button></div>
+        </fieldset>
       </>}
       <Campo label="Estoque mínimo (0 não repõe)"><input {...campo('minimo')} inputMode="numeric" /></Campo>
       <Campo label="Custo (R$)"><input {...campo('custo')} inputMode="decimal" /></Campo>
@@ -154,6 +181,6 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
       {foto && !arquivo && <div className="largo linha"><Foto foto={foto} nome={f.nome} p /><button type="button" onClick={() => setFoto(null)}>Remover foto</button></div>}
       {peca && <label className="largo check"><input type="checkbox" checked={naCor} onChange={e => setNaCor(e.target.checked)} /> Usar a mudança de foto em todos os tamanhos desta cor</label>}
     </div>
-    <p className="dica">{!peca && `Serão criadas ${n} ${n === 1 ? 'variação' : 'variações'}. `}{!Number.isNaN(lucro) && `Lucro por peça: ${brl(lucro)}`}</p>
+    <p className="dica">{!peca && `Serão criadas ${n} ${n === 1 ? 'variação' : 'variações'}, ${pecas} ${pecas === 1 ? 'peça' : 'peças'}. `}{!Number.isNaN(lucro) && `Lucro por peça: ${brl(lucro)}`}</p>
   </Janela>
 }

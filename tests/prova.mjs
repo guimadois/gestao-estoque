@@ -17,6 +17,8 @@ const ESTRAGOS = [
   ['vendedor mexe nas grades', 'public.salvar_grade', `perform privado.exigir('dono');`, 'null;', /not ok .*só dono mexe/],
   ['grade aceita meio número', 'public.salvar_grade', "t ~ '[.,]'", 'false', /not ok .*meio número/],
   ['grade aceita tamanho repetido', 'public.salvar_grade', 'count(distinct lower(t))', 'count(t)', /not ok .*recusa tamanho repetido/],
+  ['cadastro usa a mesma quantidade em tudo', 'public.cadastrar_produtos', 'r.qtd::int', '1', /not ok .*cada cor e tamanho com a sua quantidade/],
+  ['cadastro aceita cor repetida', 'public.cadastrar_produtos', 'having count(*) > 1', 'having false', /not ok .*cor repetida não grava/],
   ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
 ]
 const c = new pg.Client({ connectionString: url })
