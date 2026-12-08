@@ -10,7 +10,9 @@
     "local": "node scripts/local.mjs app",
     "local:ligar": "node scripts/local.mjs ligar",
     "local:dados": "node scripts/local.mjs dados",
-    "local:desligar": "node scripts/local.mjs desligar"
+    "local:desligar": "node scripts/local.mjs desligar",
+    "teste:migrar": "node scripts/teste.mjs migrar",
+    "teste:dados": "node scripts/teste.mjs dados"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

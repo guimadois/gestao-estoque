@@ -19,7 +19,7 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 ## Como uma mudança chega à loja
 
 1. Cada issue vira uma branch a partir de `develop`, e o PR é aberto para `develop`.
-2. Se o PR traz migration, aplique-a no banco de teste antes de testar.
+2. Se o PR traz migration, aplique-a no banco de teste antes de testar (`npm run teste:migrar`).
 3. Com o PR em `develop`, o preview da Vercel (banco de teste) é onde a equipe da loja testa.
 4. Depois que a equipe aprova, abre-se um PR de `develop` para `main`. O merge em `main` publica o site
    da loja.
@@ -39,3 +39,22 @@ Precisa do Docker. Os dados são fictícios e o banco da loja não é usado.
 
 As contas são `dono@teste.local`, `vendedor@teste.local`, `leitor@teste.local` e `pendente@teste.local`.
 A senha está em `scripts/local.mjs`. `npm test` deixa contas e peças de teste no banco local; para limpar, rode `npm run local:dados`.
+
+## Ambiente de testes na nuvem
+
+Os previews da Vercel (um por PR) usam um projeto Supabase separado, cujo nome termina em `-teste`. As
+variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_KEY` do ambiente Preview da Vercel apontam para ele. Os
+dados são fictícios e o banco da loja não é usado.
+
+Precisa do Node 22 ou mais novo, do login na CLI (`npx supabase login`) e de duas variáveis:
+`TESTE_REF` (o ref do projeto de teste) e `TESTE_SENHA` (a senha das contas de teste, com ao menos 12
+caracteres; guarde num gerenciador de senhas, não no repositório).
+
+- `npm run teste:migrar` aplica no banco de teste as migrations que faltam. Rode antes de testar um PR
+  que traz migration nova. Os previews de PRs mais antigos podem deixar de funcionar.
+- `npm run teste:dados` aplica as migrations, **apaga** peças, vendas, encomendas, bolsas, fotos e contas
+  do banco de teste e recria as mesmas contas e dados fictícios do ambiente local. As grades de tamanho
+  ficam como estão.
+
+O script se recusa a rodar se o nome do projeto não terminar em `-teste`. No plano grátis, o Supabase
+pausa o projeto depois de 7 dias sem uso: reative no painel antes de testar.
