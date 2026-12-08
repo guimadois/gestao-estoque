@@ -7,7 +7,7 @@ import { Entrar, NovaSenha } from './Entrar'
 import { Estoque } from './Estoque'
 import { Venda } from './Venda'
 import { Condicionais } from './Condicionais'
-import { Movimentos } from './Movimentos'
+import { Movimentos, VISTAS_HISTORICO, type VistaHistorico } from './Movimentos'
 import { Encomendas, Reposicao } from './Encomendas'
 import { Relatorios } from './Relatorios'
 import { Financeiro } from './Financeiro'
@@ -127,7 +127,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   const itens: ItemMenu[] = [
     { aba: 'estoque', texto: 'Estoque', grupo: 'Dia a dia' },
     ...(vende ? [{ aba: 'venda', texto: 'Venda', grupo: 'Dia a dia', conta: carrinho.length } as ItemMenu] : []),
-    { aba: 'movimentos', texto: 'Histórico', grupo: 'Dia a dia' },
+    { aba: 'movimentos', texto: 'Histórico', grupo: 'Dia a dia', sub: [{ aba: 'entradas', texto: 'Entradas' }, { aba: 'saidas', texto: 'Saídas' }, { aba: 'movimentos', texto: 'Consolidado' }] },
     ...(vende ? [{ aba: 'condicionais', texto: 'Condicionais', grupo: 'Dia a dia', conta: atrasadas } as ItemMenu] : []),
     ...(vende ? [{ aba: 'encomendas', texto: 'Encomendas', grupo: 'Compras', conta: abertas } as ItemMenu] : []),
     { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
@@ -146,7 +146,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
         {!produtos ? (!erro && <p>Carregando…</p>) : <>
           {aba === 'estoque' && <Estoque />}
           {aba === 'venda' && <Venda />}
-          {aba === 'movimentos' && <Movimentos />}
+          {VISTAS_HISTORICO.includes(aba as VistaHistorico) && <Movimentos vista={aba as VistaHistorico} ir={ir} />}
           {aba === 'condicionais' && <Condicionais />}
           {aba === 'encomendas' && <Encomendas />}
           {aba === 'reposicao' && <Reposicao />}

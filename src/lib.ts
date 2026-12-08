@@ -123,6 +123,16 @@ export async function tudo<T>(tabela: string, ordenar = 'id'): Promise<T[]> {
   }
 }
 
+/** Célula de planilha CSV para o Excel em português: vírgula decimal e texto que não vira fórmula. */
+export function cel(v: unknown) {
+  let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '')
+  if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // a planilha não executa o texto como fórmula
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+}
+/** Baixa um CSV separado por ";" e com BOM, que o Excel abre com acentos e colunas certas. */
+export const baixarCsv = (nome: string, cab: string[], linhas: unknown[][]) =>
+  baixar(nome, '\ufeff' + [cab, ...linhas].map(l => l.map(cel).join(';')).join('\n'), 'text/csv')
+
 export function baixar(nome: string, texto: string, tipo: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([texto], { type: tipo }))

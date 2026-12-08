@@ -1,29 +1,52 @@
 import { useEffect, useRef, useState } from 'react'
-import { brl, dataHora, dataIso, hoje, inteiro, paraCampo, PAGAMENTOS, rpc, sb, valor, type Movimento } from './lib'
+import { baixarCsv, brl, dataHora, dataIso, diasAtras, diaSP, hoje, inteiro, msgErro, paraCampo, PAGAMENTOS, rpc, sb, valor, type Movimento } from './lib'
 import { Campo, EscolhePeca, Janela, parar, Titulo, useApp, Vazio } from './ui'
+import type { Aba } from './Menu'
 
 const TIPOS: Record<string, string> = { entrada: 'Entrada', saida: 'Venda', devolucao: 'Devolução', ajuste: 'Ajuste', estorno: 'Estorno', condicional: 'Condicional', retorno: 'Retorno' }
 const DA_BOLSA = ['condicional', 'retorno']
 const POR_VEZ = 50
 type Venda = { id: string; cliente: string; pagamento: string }
+/** O sentido vem do sinal da quantidade: ajustes e estornos caem em Entradas ou Saídas conforme o caso. */
+const VISTAS = {
+  entradas: { titulo: 'Entradas', sentido: 'entrada', tipos: ['entrada', 'devolucao', 'retorno', 'ajuste', 'estorno'], arquivo: 'entradas' },
+  saidas: { titulo: 'Saídas', sentido: 'saida', tipos: ['saida', 'condicional', 'ajuste', 'estorno'], arquivo: 'saidas' },
+  movimentos: { titulo: 'Consolidado', sentido: null, tipos: Object.keys(TIPOS), arquivo: 'historico' },
+} as const
+export type VistaHistorico = keyof typeof VISTAS
+export const VISTAS_HISTORICO = Object.keys(VISTAS) as VistaHistorico[]
+type Resumo = { entraram: number; sairam: number; linhas: number }
+type Linha = {
+  id: number; data: string; tipo: string; delta: number; saldo: number; sku: string; peca: string; modelo: string; marca: string
+  preco: number | null; desconto: number | null; valor: number | null; pagamento: string; cliente: string; motivo: string
+  pessoa: string; estornado: boolean; custo: number | null; custo_total: number | null
+}
+const sinal = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n)
 
-export function Movimentos() {
+export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) => void }) {
   const { versao, dono, vende, recarregar, avisar } = useApp()
-  const [tipo, setTipo] = useState(''), [q, setQ] = useState(''), [ate, setAte] = useState(POR_VEZ)
+  const v = VISTAS[vista]
+  const [tipos, setTipos] = useState<string[]>([]), [q, setQ] = useState(''), [ate, setAte] = useState(POR_VEZ)
+  const [de, setDe] = useState(diasAtras(29)), [fim, setFim] = useState(hoje()), [sem, setSem] = useState(false)
   const [lista, setLista] = useState<Movimento[] | null>(null), [vendas, setVendas] = useState<Record<string, Venda>>({})
+  const [resumo, setResumo] = useState<Resumo | null>(null), [exportando, setExportando] = useState(false)
   const [mais, setMais] = useState(false), [erro, setErro] = useState(false), [vez, setVez] = useState(0)
   const [novo, setNovo] = useState(false), [estorno, setEstorno] = useState<Movimento | null>(null)
+  // Os tipos marcados em outra parte do histórico que não cabem nesta ficam de fora.
+  const ativos = tipos.filter(t => (v.tipos as readonly string[]).includes(t))
+  const datasErradas = !!de && !!fim && de > fim
+  const filtro = { p_de: de || null, p_ate: fim || null, p_sentido: v.sentido, p_tipos: ativos.length ? ativos : null, p_q: q.trim() || null, p_sem_estornos: sem }
+  const chave = JSON.stringify(filtro)
+  const mudar = <T,>(set: (x: T) => void) => (x: T) => { set(x); setAte(POR_VEZ) }
   useEffect(() => {
+    if (datasErradas) return
     let vivo = true
     const t = setTimeout(async () => {
-      let b = sb.from('movimentos').select('*').order('id', { ascending: false }).range(0, ate)
-      if (tipo) b = b.eq('tipo', tipo)
-      const limpo = q.replace(/[,()%*\\"]/g, ' ').trim()
-      if (limpo) b = b.or(`produto_nome.ilike.%${limpo}%,sku.ilike.%${limpo}%`)
-      const { data, error } = await b
+      const [r, s] = await Promise.all([sb.rpc('historico', filtro).order('id', { ascending: false }).range(0, ate), sb.rpc('resumo_historico', filtro)])
       if (!vivo) return
-      setErro(!!error); if (error) return
-      setMais(data.length > ate); setLista((data as Movimento[]).slice(0, ate))
+      setErro(!!r.error || !!s.error); if (r.error || s.error) return
+      const data = r.data as Movimento[]
+      setMais(data.length > ate); setLista(data.slice(0, ate)); setResumo(s.data as Resumo)
       const ids = [...new Set(data.map(m => m.venda_id).filter(Boolean))]
       const achadas: Record<string, Venda> = {}
       for (let i = 0; vende && i < ids.length; i += 100) {
@@ -33,20 +56,59 @@ export function Movimentos() {
       if (vivo) setVendas(achadas)
     }, 200)
     return () => { vivo = false; clearTimeout(t) }
-  }, [tipo, q, ate, versao, vende, vez])
+  }, [chave, ate, versao, vende, vez])
+
+  // Todas as linhas do filtro, 1.000 por vez. O custo só vem do banco para o dono.
+  async function exportar() {
+    setExportando(true)
+    try {
+      const linhas: Linha[] = []
+      for (let antes: number | null = null; ;) {
+        const pag: Linha[] = await rpc<Linha[]>('exportar_historico', { ...filtro, p_antes: antes })
+        linhas.push(...pag)
+        if (pag.length < 1000) break
+        antes = pag[pag.length - 1].id
+      }
+      const cab = ['Data', 'Tipo', 'Sentido', 'SKU', 'Peça', 'Modelo', 'Marca', 'Quantidade', 'Saldo depois', 'Preço unitário', 'Desconto', 'Valor', 'Pagamento', 'Cliente', 'Motivo', 'Pessoa', 'Estornado', ...(dono ? ['Custo unitário', 'Custo total'] : [])]
+      const desde = de || (linhas.length ? diaSP(new Date(linhas[linhas.length - 1].data)) : hoje())
+      baixarCsv(`${v.arquivo}-${desde}_a_${fim || hoje()}.csv`, cab, linhas.map(l => [
+        dataHora(l.data).replace(',', ''), TIPOS[l.tipo], l.delta > 0 ? 'Entrada' : 'Saída', l.sku, l.peca, l.modelo, l.marca, l.delta, l.saldo,
+        l.preco, l.desconto, l.valor, PAGAMENTOS[l.pagamento] || l.pagamento, l.cliente, l.motivo, l.pessoa, l.estornado ? 'Sim' : 'Não',
+        ...(dono ? [l.custo, l.custo_total] : [])]))
+    } catch (e) { avisar(msgErro(e)) } finally { setExportando(false) }
+  }
+
+  const periodo = (n: number, t: string) => <button aria-pressed={de === diasAtras(n - 1) && fim === hoje()} onClick={() => { setDe(diasAtras(n - 1)); setFim(hoje()); setAte(POR_VEZ) }}>{t}</button>
+  const tocar = (t: string) => mudar(setTipos)(ativos.includes(t) ? ativos.filter(x => x !== t) : [...ativos, t])
   return <>
-    <Titulo grupo="Dia a dia" acoes={<>{vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</>}>Histórico</Titulo>
-    <div className="filtros"><input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => { setQ(e.target.value); setAte(POR_VEZ) }} />
-      <select aria-label="Tipo" value={tipo} onChange={e => { setTipo(e.target.value); setAte(POR_VEZ) }}><option value="">Tipo: todos</option>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
-    {erro ? <div className="faixa" role="alert">Não foi possível carregar o histórico. <button onClick={() => setVez(v => v + 1)}>Tentar de novo</button></div>
-      : !lista ? <p>Carregando…</p> : !lista.length ? <Vazio>Nenhum movimento aqui.</Vazio>
+    <Titulo grupo="Histórico" acoes={<>{vende && <button onClick={exportar} disabled={exportando || datasErradas || !resumo?.linhas}>{exportando ? 'Exportando…' : 'Exportar planilha'}</button>}
+      {vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</>}>{v.titulo}</Titulo>
+    <div className="alterna so-celular" role="group" aria-label="Parte do histórico">{VISTAS_HISTORICO.map(x => <button key={x} aria-pressed={x === vista} onClick={() => ir(x)}>{VISTAS[x].titulo}</button>)}</div>
+    <div className="filtros"><div className="alterna" role="group" aria-label="Período">{periodo(1, 'Hoje')}{periodo(7, '7 dias')}{periodo(30, '30 dias')}
+      <button aria-pressed={!de && !fim} onClick={() => { setDe(''); setFim(''); setAte(POR_VEZ) }}>Tudo</button></div>
+      <Campo label="De"><input type="date" max={hoje()} value={de} onChange={e => mudar(setDe)(e.target.value)} /></Campo>
+      <Campo label="Até"><input type="date" max={hoje()} value={fim} onChange={e => mudar(setFim)(e.target.value)} /></Campo>
+      <input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => mudar(setQ)(e.target.value)} /></div>
+    <div className="filtros"><fieldset><legend>Tipo</legend><div className="chips tipos">{v.tipos.map(t => <label key={t}><input type="checkbox" checked={ativos.includes(t)} onChange={() => tocar(t)} /><span>{TIPOS[t]}</span></label>)}</div></fieldset>
+      <label className="check"><input type="checkbox" checked={sem} onChange={e => mudar(setSem)(e.target.checked)} /> Ocultar estornos</label></div>
+    {datasErradas ? <div className="faixa" role="alert">A data inicial precisa vir antes da final.</div>
+      : erro ? <div className="faixa" role="alert">Não foi possível carregar o histórico. <button onClick={() => setVez(v => v + 1)}>Tentar de novo</button></div>
+      : !lista || !resumo ? <p>Carregando…</p> : <>
+      <dl className="contas">
+        {v.sentido !== 'saida' && <div><dt>Peças que entraram</dt><dd>{resumo.entraram}</dd></div>}
+        {v.sentido !== 'entrada' && <div><dt>Peças que saíram</dt><dd>{resumo.sairam}</dd></div>}
+        {!v.sentido && <div><dt>Saldo do período</dt><dd>{sinal(resumo.entraram - resumo.sairam)}</dd></div>}
+        <div><dt>Movimentos</dt><dd>{resumo.linhas}</dd></div></dl>
+      {!lista.length ? <Vazio>Nenhum movimento aqui.</Vazio>
       : <ul className="linhas">{lista.map(m => { const v = m.venda_id ? vendas[m.venda_id] : undefined
-        return <li key={m.id} className={m.estornado ? 'riscado' : ''}><span className={'selo t-' + m.tipo}>{TIPOS[m.tipo]}</span>
+        return <li key={m.id} className={m.estornado ? 'riscado' : ''}><div className="sentido"><span className={'selo t-' + m.tipo}>{TIPOS[m.tipo]}</span>
+            {vista === 'movimentos' && <small className={m.delta > 0 ? 's-entrada' : 's-saida'}>{m.delta > 0 ? 'Entrada' : 'Saída'}</small>}</div>
           <div className="quem"><strong>{m.produto_nome}</strong><small>{dataHora(m.data)}, por {m.usuario_nome}{v && `, ${PAGAMENTOS[v.pagamento]}${v.cliente ? `, para ${v.cliente}` : ''}`}{m.motivo && `. ${m.motivo}`}{m.estornado && '. Estornado'}</small></div>
-          <div className="dado"><strong>{m.delta > 0 ? '+' : '−'}{Math.abs(m.delta)}</strong><small>saldo {m.saldo}</small></div>
+          <div className="dado"><strong>{sinal(m.delta)}</strong><small>saldo {m.saldo}</small></div>
           <div className="dado">{(m.tipo === 'saida' || m.tipo === 'devolucao') && <strong>{brl(Math.abs(m.delta) * m.preco - m.desconto)}</strong>}</div>
           <div className="acoes">{dono && m.tipo !== 'estorno' && !DA_BOLSA.includes(m.tipo) && !m.estornado && <button className="leve" onClick={() => setEstorno(m)}>Estornar</button>}</div></li> })}</ul>}
-    {mais && <button onClick={() => setAte(a => a + POR_VEZ)}>Ver mais</button>}
+    </>}
+    {mais && !datasErradas && !erro && <button onClick={() => setAte(a => a + POR_VEZ)}>Ver mais</button>}
     {novo && <MovimentoForm tipo={dono ? 'entrada' : 'devolucao'} fechar={() => setNovo(false)} />}
     {estorno && <Janela titulo="Estornar" botao="Estornar" perigo fechar={() => setEstorno(null)} salvar={async () => { await rpc('estornar', { p_mov: estorno.id, p_motivo: '' }); avisar('Estornado'); setEstorno(null); recarregar() }}>
       <p>{estorno.tipo === 'saida' ? 'A venda inteira será desfeita, com todas as peças. Elas voltam ao estoque.' : `O movimento de ${estorno.produto_nome} será desfeito e o saldo será corrigido.`} O registro continua no histórico.</p>
