@@ -34,13 +34,13 @@ export function Financeiro() {
       <section className="caixa fin">
         <div className="linha"><h2>Onde está o dinheiro</h2><span className="vao" />
           <div className="alterna" role="group" aria-label="Somar por">{(Object.keys(GRUPOS) as Grupo[]).map(g => <button key={g} aria-pressed={grupo === g} onClick={() => setGrupo(g)}>{GRUPOS[g][0]}</button>)}</div></div>
-        <div className="rola"><table className="tab larga"><thead><tr><th scope="col">{GRUPOS[grupo][0]}</th><th scope="col">Peças</th><th scope="col">Pelo custo</th><th scope="col">A preço de venda</th><th scope="col">Lucro possível</th><th scope="col">Margem</th></tr></thead>
+        <div className="rola presa"><table className="tab larga"><thead><tr><th scope="col">{GRUPOS[grupo][0]}</th><th scope="col">Peças</th><th scope="col">Pelo custo</th><th scope="col">A preço de venda</th><th scope="col">Lucro possível</th><th scope="col">Margem</th></tr></thead>
           <tbody>{linhas.map(l => <tr key={l.nome}><th scope="row">{l.nome || GRUPOS[grupo][1]}</th><td>{l.pecas}</td><td>{brl(l.custo)}</td><td>{brl(l.venda)}</td><td>{brl(l.venda - l.custo)}</td><td>{pct(l.venda - l.custo, l.venda)}</td></tr>)}</tbody></table></div>
       </section>
       <section className="caixa fin">
         <div className="linha"><h2>Por peça</h2></div>
         <div className="filtros"><input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} /></div>
-        {!lista.length ? <Vazio>Nenhuma peça com essa busca.</Vazio> : <div className="rola"><table className="tab larga">
+        {!lista.length ? <Vazio>Nenhuma peça com essa busca.</Vazio> : <div className="rola presa"><table className="tab larga">
           <thead><tr><th scope="col">Modelo</th><th scope="col" className="txt">Cor</th><th scope="col" className="txt">Tamanho</th><th scope="col">Quantidade</th><th scope="col">Custo</th><th scope="col">Preço</th><th scope="col">Margem</th><th scope="col">Valor parado</th></tr></thead>
           <tbody>{lista.map(p => <tr key={p.id}><th scope="row">{p.nome}<small>{p.sku}</small></th><td className="txt">{p.cor || '–'}</td><td className="txt">{p.tamanho || 'Único'}</td>
             <td>{qtd(p)}{p.em_condicional > 0 && <small>{p.em_condicional} em condicional</small>}</td>

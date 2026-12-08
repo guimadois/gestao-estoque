@@ -30,7 +30,7 @@ export function Encomendas() {
       <div className="titulo sub"><h2>{m || 'Sem marca'}</h2><span>{es.reduce((a, e) => a + e.qtd, 0)} peças</span><span className="vao" />
         {es.some(e => e.status === 'apedir') && <button disabled={ocupado} onClick={() => pedir(es.filter(e => e.status === 'apedir'))}>Marcar todos como pedidos</button>}
         <button onClick={() => copiar(m, es)}>Copiar lista</button></div>
-      <ul className="linhas">{es.map(e => { const p = produtos.find(x => x.id === e.produto_id)
+      <ul className="linhas com-qtd">{es.map(e => { const p = produtos.find(x => x.id === e.produto_id)
         return <li key={e.id}><Foto foto={p?.foto || null} p /><div className="quem"><strong>{rotulo(e)}</strong><small>{!e.produto_id && 'Peça ainda não cadastrada. '}{e.cliente && `Para ${e.cliente}. `}{e.obs}</small></div>
           <div className="dado"><strong>{e.qtd}</strong><small>{ST[e.status]} em {dataCurta(e.recebida_em || (e.status === 'pedido' && e.pedida_em) || e.criada_em)}</small></div>
           <div className="acoes">{e.status === 'apedir' && <button disabled={ocupado} onClick={() => pedir([e])}>Marcar pedido</button>}
@@ -77,10 +77,10 @@ function EncForm({ enc, fechar }: { enc?: Encomenda; fechar: () => void }) {
 
 export function Reposicao() {
   const { produtos, encomendas, versao, dono, vende, recarregar, avisar } = useApp()
-  const [vendido, setVendido] = useState<Record<string, number> | null>(null), [erro, setErro] = useState(false), [ocupado, setOcupado] = useState(false)
+  const [vendido, setVendido] = useState<Record<string, number> | null>(null), [erro, setErro] = useState(false), [ocupado, setOcupado] = useState(false), [vez, setVez] = useState(0)
   useEffect(() => { let vivo = true
     rpc<Relatorio>('relatorio', { p_de: diasAtras(29), p_ate: hoje() }).then(r => { if (vivo) { setVendido(r.por_produto); setErro(false) } }, () => vivo && setErro(true))
-    return () => { vivo = false } }, [versao])
+    return () => { vivo = false } }, [versao, vez])
   const aberto = (id: string) => encomendas.filter(e => e.produto_id === id && e.status !== 'recebido').reduce((a, e) => a + e.qtd, 0)
   const lista = produtos.filter(p => p.minimo > 0 && situacao(p) !== 'ok').map(p => {
     const ja = aberto(p.id)
@@ -95,8 +95,8 @@ export function Reposicao() {
   return <>
     <Titulo acoes={<>{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</>}>Reposição</Titulo>
     <p className="dica">Peças no mínimo ou abaixo dele. A sugestão cobre o dobro do mínimo ou o que saiu em 30 dias, o que for maior.{dono && falta.length > 0 && ` Custo estimado: ${brl(falta.reduce((a, l) => a + l.comprar * (l.p.custo || 0), 0))}.`}</p>
-    {erro && <div className="faixa" role="alert">Não foi possível calcular as vendas recentes. Recarregue a página.</div>}
-    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{p.em_condicional > 0 && `, ${p.em_condicional} em condicional`}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
+    {erro && <div className="faixa" role="alert">Não foi possível calcular as vendas recentes. <button onClick={() => { setErro(false); setVez(v => v + 1) }}>Tentar de novo</button></div>}
+    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas com-qtd">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{p.em_condicional > 0 && `, ${p.em_condicional} em condicional`}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
       <div className="dado"><strong>{comprar || '–'}</strong><small>comprar</small></div><div className="acoes">{vende && comprar > 0 && <button disabled={ocupado || !vendido} onClick={() => encomendar([{ p, comprar }])}>Encomendar</button>}</div></li>)}</ul>}
   </>
 }

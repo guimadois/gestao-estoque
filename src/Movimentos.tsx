@@ -33,9 +33,12 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
   const [mais, setMais] = useState(false), [erro, setErro] = useState(false), [vez, setVez] = useState(0)
   const [novo, setNovo] = useState(false), [estorno, setEstorno] = useState<Movimento | null>(null)
   const [aReceber, setAReceber] = useState(false), [pagando, setPagando] = useState('')
+  const [maisFiltros, setMaisFiltros] = useState(false)
   // Os tipos marcados em outra parte do histórico que não cabem nesta ficam de fora.
   const ativos = tipos.filter(t => (v.tipos as readonly string[]).includes(t))
   const datasErradas = !!de && !!fim && de > fim
+  // O que difere do padrão (30 dias, sem filtro): é o número do botão "Filtros" no celular.
+  const marcados = [de !== diasAtras(29) || fim !== hoje(), ativos.length > 0, sem, vende && v.sentido !== 'entrada' && aReceber].filter(Boolean).length
   const filtro = { p_de: de || null, p_ate: fim || null, p_sentido: v.sentido, p_tipos: ativos.length ? ativos : null, p_q: q.trim() || null, p_sem_estornos: sem, p_a_receber: vende && v.sentido !== 'entrada' && aReceber }
   const chave = JSON.stringify(filtro)
   const mudar = <T,>(set: (x: T) => void) => (x: T) => { set(x); setAte(POR_VEZ) }
@@ -93,19 +96,24 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
     <Titulo acoes={<>{vende && <button onClick={exportar} disabled={exportando || datasErradas || !resumo?.linhas}>{exportando ? 'Exportando…' : 'Exportar planilha'}</button>}
       {vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</>}>{v.titulo}</Titulo>
     <div className="alterna so-celular" role="group" aria-label="Parte do histórico">{VISTAS_HISTORICO.map(x => <button key={x} aria-pressed={x === vista} onClick={() => ir(x)}>{VISTAS[x].titulo}</button>)}</div>
-    <div className="filtros"><div className="alterna" role="group" aria-label="Período">{periodo(1, 'Hoje')}{periodo(7, '7 dias')}{periodo(30, '30 dias')}
-      <button aria-pressed={!de && !fim} onClick={() => { setDe(''); setFim(''); setAte(POR_VEZ) }}>Tudo</button></div>
-      <Campo label="De"><input type="date" max={hoje()} value={de} onChange={e => mudar(setDe)(e.target.value)} /></Campo>
-      <Campo label="Até"><input type="date" max={hoje()} value={fim} onChange={e => mudar(setFim)(e.target.value)} /></Campo>
-      <input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => mudar(setQ)(e.target.value)} /></div>
-    <div className="filtros"><fieldset><legend>Tipo</legend><div className="chips tipos">{v.tipos.map(t => <label key={t}><input type="checkbox" checked={ativos.includes(t)} onChange={() => tocar(t)} /><span>{TIPOS[t]}</span></label>)}</div></fieldset>
-      <label className="check"><input type="checkbox" checked={sem} onChange={e => mudar(setSem)(e.target.checked)} /> Ocultar estornos</label>
-      {/* Dívida antiga não pode sumir atrás do período: ligar o filtro mostra tudo. */}
-      {vende && v.sentido !== 'entrada' && <label className="check"><input type="checkbox" checked={aReceber} onChange={e => { mudar(setAReceber)(e.target.checked); if (e.target.checked) { setDe(''); setFim('') } }} /> A receber</label>}</div>
+    <div className="filtros historico">
+      <input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => mudar(setQ)(e.target.value)} />
+      {/* No celular os filtros ficam atrás deste botão, como no Estoque. */}
+      <button className="abre-filtros" aria-expanded={maisFiltros} aria-controls="filtros-historico" onClick={() => setMaisFiltros(!maisFiltros)}>Filtros ({marcados})</button>
+      <div id="filtros-historico" className="mais-filtros" data-aberto={maisFiltros}>
+        <div className="alterna" role="group" aria-label="Período">{periodo(1, 'Hoje')}{periodo(7, '7 dias')}{periodo(30, '30 dias')}
+          <button aria-pressed={!de && !fim} onClick={() => { setDe(''); setFim(''); setAte(POR_VEZ) }}>Tudo</button></div>
+        <Campo label="De"><input type="date" max={hoje()} value={de} onChange={e => mudar(setDe)(e.target.value)} /></Campo>
+        <Campo label="Até"><input type="date" max={hoje()} value={fim} onChange={e => mudar(setFim)(e.target.value)} /></Campo>
+        <fieldset><legend>Tipo</legend><div className="chips tipos">{v.tipos.map(t => <label key={t}><input type="checkbox" checked={ativos.includes(t)} onChange={() => tocar(t)} /><span>{TIPOS[t]}</span></label>)}</div></fieldset>
+        <label className="check"><input type="checkbox" checked={sem} onChange={e => mudar(setSem)(e.target.checked)} /> Ocultar estornos</label>
+        {/* Dívida antiga não pode sumir atrás do período: ligar o filtro mostra tudo. */}
+        {vende && v.sentido !== 'entrada' && <label className="check"><input type="checkbox" checked={aReceber} onChange={e => { mudar(setAReceber)(e.target.checked); if (e.target.checked) { setDe(''); setFim('') } }} /> A receber</label>}
+      </div></div>
     {datasErradas ? <div className="faixa" role="alert">A data inicial precisa vir antes da final.</div>
       : erro ? <div className="faixa" role="alert">Não foi possível carregar o histórico. <button onClick={() => setVez(v => v + 1)}>Tentar de novo</button></div>
       : !lista || !resumo ? <p>Carregando…</p> : <>
-      <dl className="contas">
+      <dl className="contas faixa-numeros">
         {v.sentido !== 'saida' && <div><dt>Peças que entraram</dt><dd>{resumo.entraram}</dd></div>}
         {v.sentido !== 'entrada' && <div><dt>Peças que saíram</dt><dd>{resumo.sairam}</dd></div>}
         {!v.sentido && <div><dt>Saldo do período</dt><dd>{sinal(resumo.entraram - resumo.sairam)}</dd></div>}
@@ -117,7 +125,8 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
         const primeira = !!venda && lista.findIndex(x => x.tipo === 'saida' && x.venda_id === m.venda_id) === i
         const recebidos = v?.recebimentos.filter(r => !r.desfeito).map(r => `${brl(r.valor)} ${PAGAMENTOS[r.forma]}`).join(' + ')
         return <li key={m.id} className={m.estornado ? 'riscado' : ''}><div className="sentido"><span className={'selo t-' + m.tipo}>{TIPOS[m.tipo]}</span>
-            {vista === 'movimentos' && <small className={m.delta > 0 ? 's-entrada' : 's-saida'}>{m.delta > 0 ? 'Entrada' : 'Saída'}</small>}
+            {/* Só ajuste e estorno podem ir para os dois lados: nos outros o selo já diz o sentido. */}
+            {vista === 'movimentos' && (m.tipo === 'ajuste' || m.tipo === 'estorno') && <small className={m.delta > 0 ? 's-entrada' : 's-saida'}>{m.delta > 0 ? 'Entrada' : 'Saída'}</small>}
             {venda && <SeloSituacao situacao={venda.situacao} />}</div>
           <div className="quem"><strong>{m.produto_nome}</strong><small>{dataHora(m.data)}, por {m.usuario_nome}{v?.cliente && `, para ${v.cliente}`}{recebidos && `. Recebido: ${recebidos}`}{m.motivo && `. ${m.motivo}`}{m.estornado && '. Estornado'}</small></div>
           <div className="dado"><strong>{sinal(m.delta)}</strong><small>saldo {m.saldo}</small></div>

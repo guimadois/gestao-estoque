@@ -11,6 +11,7 @@ export function Venda() {
   const [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
   // Mesmo código até dar certo: reenviar a venda não desconta duas vezes.
   const id = useRef(crypto.randomUUID())
+  const pagamento = useRef<HTMLElement>(null)
   const achados = q.trim() ? produtos.filter(p => p.qtd > 0 && casa(p, q)).slice(0, 12) : []
   const itens = carrinho.map(i => ({ ...i, p: produtos.find(p => p.id === i.produto_id) }))
   const sub = itens.reduce((a, i) => a + (inteiro(i.qtd) || 0) * (valor(i.preco) || 0), 0)
@@ -49,9 +50,12 @@ export function Venda() {
             <div className="quem"><strong>{i.p ? rotulo(i.p) : 'Peça excluída'}</strong><small>{i.p?.qtd ?? 0} em estoque</small></div>
             <Campo label="Qtd."><input className="curto" inputMode="numeric" value={i.qtd} onChange={e => muda(i.produto_id, { qtd: e.target.value })} /></Campo>
             <Campo label="Preço (R$)"><input className="medio" inputMode="decimal" value={i.preco} onChange={e => muda(i.produto_id, { preco: e.target.value })} /></Campo>
-            <button className="leve" onClick={() => setCarrinho(c => c.filter(x => x.produto_id !== i.produto_id))} aria-label={`Remover ${i.p ? rotulo(i.p) : 'peça'}`}>Remover</button></li>)}</ul></>}
+            <button className="leve" onClick={() => setCarrinho(c => c.filter(x => x.produto_id !== i.produto_id))} aria-label={`Remover ${i.p ? rotulo(i.p) : 'peça'}`}>Remover</button></li>)}</ul>
+          {/* No celular o total acompanha a lista. Registrar fica junto do pagamento, que precisa ser conferido. */}
+          <div className="barra-total"><p><span>Total</span> <strong>{brl(total)}</strong></p>
+            <button onClick={() => pagamento.current?.scrollIntoView({ block: 'start' })}>Ir para o pagamento</button></div></>}
       </section>
-      <section className="caixa">
+      <section className="caixa" ref={pagamento}>
         <EscolhePagamento valor={pag} mudar={setPag} />
         <Campo label="Desconto (R$)"><input inputMode="decimal" value={desc} onChange={e => setDesc(e.target.value)} placeholder="0,00" /></Campo>
         <EscolheCliente label="Cliente (opcional)" valor={cliente} mudar={setCliente} />
