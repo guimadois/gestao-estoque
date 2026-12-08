@@ -16,6 +16,8 @@ export function Estoque() {
   const [modo, setModo] = useState<'grade' | 'lista'>('grade')
   const [form, setForm] = useState<Abrir | null>(null)
   const [entrada, setEntrada] = useState<Produto | null>(null)
+  const [maisFiltros, setMaisFiltros] = useState(false)
+  const ativos = [marca, cat, tam, sit].filter(Boolean).length
   const lista = produtos.filter(p => casa(p, q) && (!marca || p.marca === marca) && (!cat || p.categoria === cat) && (!tam || p.tamanho === tam) && (!sit || situacao(p) === sit))
   const soma = (f: (p: Produto) => number) => lista.reduce((a, p) => a + f(p), 0)
   const comQuem = (p: Produto) => bolsas.flatMap(b => b.itens.filter(i => !b.fechada_em && i.produto_id === p.id && pendente(i) > 0)
@@ -33,28 +35,32 @@ export function Estoque() {
   const grupos = new Map<string, Produto[]>()
   lista.forEach(p => { const k = p.nome + '|' + p.marca; grupos.set(k, [...(grupos.get(k) || []), p]) })
   return <>
-    <Titulo grupo="Dia a dia" acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
+    <Titulo acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
       {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</>}>Estoque</Titulo>
     {/* Valores do estoque (venda, custo, margem) ficam na aba Financeiro, longe do balcão. */}
-    <dl className="contas"><div><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>Em condicional</dt><dd>{soma(p => p.em_condicional)}</dd></div>
+    <dl className="contas numeros"><div><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>Em condicional</dt><dd>{soma(p => p.em_condicional)}</dd></div>
       <div><dt>Estoque baixo</dt><dd>{lista.filter(p => situacao(p) === 'baixo').length}</dd></div><div><dt>Esgotadas</dt><dd>{lista.filter(p => situacao(p) === 'zerado').length}</dd></div></dl>
     <div className="filtros">
       <input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} />
+      {/* No celular os filtros ficam atrás deste botão. No computador ficam sempre à vista. */}
+      <button className="abre-filtros" aria-expanded={maisFiltros} aria-controls="mais-filtros" onClick={() => setMaisFiltros(!maisFiltros)}>Filtros ({ativos})</button>
+      <div id="mais-filtros" className="mais-filtros" data-aberto={maisFiltros}>
       {filtro('Marca', marca, setMarca, unicos(produtos.map(p => p.marca)))}
       {filtro('Categoria', cat, setCat, unicos(produtos.map(p => p.categoria)))}
       {filtro('Tamanho', tam, setTam, [...new Set(produtos.map(p => p.tamanho).filter(Boolean))].sort(compararTam))}
       <select aria-label="Situação" value={sit} onChange={e => setSit(e.target.value)}><option value="">Situação</option>{Object.entries(SIT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+      </div>
       <div className="alterna" role="group" aria-label="Forma de ver">{(['grade', 'lista'] as const).map(m => <button key={m} aria-pressed={modo === m} onClick={() => setModo(m)}>{m === 'grade' ? 'Grade' : 'Lista'}</button>)}</div>
     </div>
     {!produtos.length ? <Vazio>Nenhuma peça cadastrada.{dono && <button className="forte" onClick={() => setForm({})}>Cadastrar a primeira</button>}</Vazio>
       : !lista.length ? <Vazio>Nenhuma peça com esses filtros.</Vazio>
       : modo === 'grade' ? <>
-        {vende && <p className="dica">Toque em um número para pôr a peça na venda.{dono && ' Toque no lápis para editar.'}</p>}
+        {vende && <p className="dica">{dono ? 'Número põe na venda. Lápis edita.' : 'Toque no número para pôr na venda.'}</p>}
         <div className="modelos">{[...grupos.values()].map(ps => {
           const tams = [...new Set(ps.map(p => p.tamanho))].sort(compararTam), cores = [...new Set(ps.map(p => p.cor))]
           const precos = ps.map(p => p.preco), menor = Math.min(...precos), maior = Math.max(...precos)
           return <section className="modelo" key={ps[0].id}>
-            <header><Foto foto={ps.find(p => p.foto)?.foto || null} nome={ps[0].nome} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças, {menor === maior ? brl(menor) : `${brl(menor)} a ${brl(maior)}`}</p></div></header>
+            <header><Foto foto={ps.find(p => p.foto)?.foto || null} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças, {menor === maior ? brl(menor) : `${brl(menor)} a ${brl(maior)}`}</p></div></header>
             <div className="rola"><table className="grade"><thead><tr><td />{tams.map(t => <th key={t} scope="col">{t || 'Único'}</th>)}</tr></thead>
               <tbody>{cores.map(cor => <tr key={cor}><th scope="row">{dono ? <div className="cor">
                 <button className="leve" onClick={() => editarCor(ps, cor)}>{cor || 'Sem cor'}</button>
@@ -66,7 +72,7 @@ export function Estoque() {
             {ps.some(p => p.em_condicional > 0) && <div className="condicional"><strong>Em condicional</strong>{ps.filter(p => p.em_condicional > 0).map(p => <small key={p.id}>{[p.cor, p.tamanho].filter(Boolean).join(', ') || p.nome}: {vende ? comQuem(p).join('; ') : p.em_condicional}</small>)}</div>}
           </section> })}</div></>
       : <ul className="linhas">{lista.map(p => { const s = situacao(p)
-        return <li key={p.id}><Foto foto={p.foto} nome={p.nome} p />
+        return <li key={p.id}><Foto foto={p.foto} p />
           <div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}{p.marca && `, ${p.marca}`}{p.local && `, em ${p.local}`}</small>{p.em_condicional > 0 && <small>+{p.em_condicional} em condicional{vende && `: ${comQuem(p).join('; ')}`}</small>}</div>
           <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
           <div className="dado"><strong>{brl(p.preco)}</strong></div>
@@ -194,7 +200,7 @@ function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; bas
       <Campo label="Lugar na loja"><input {...campo('local')} maxLength={60} placeholder="Arara 3" /></Campo>
       <Campo label="Fornecedor"><input {...campo('fornecedor')} maxLength={80} /></Campo>
       <Campo label="Foto" largo><input type="file" accept="image/*" onChange={e => setArquivo(e.target.files?.[0] || null)} /></Campo>
-      {foto && !arquivo && <div className="largo linha"><Foto foto={foto} nome={f.nome} p /><button type="button" onClick={() => setFoto(null)}>Remover foto</button></div>}
+      {foto && !arquivo && <div className="largo linha"><Foto foto={foto} p /><button type="button" onClick={() => setFoto(null)}>Remover foto</button></div>}
       {peca && <label className="largo check"><input type="checkbox" checked={naCor} onChange={e => setNaCor(e.target.checked)} /> Usar a mudança de foto em todos os tamanhos desta cor</label>}
     </div>
     <p className="dica">{!peca && `Serão criadas ${n} ${n === 1 ? 'variação' : 'variações'}, ${pecas} ${pecas === 1 ? 'peça' : 'peças'}. `}{!Number.isNaN(lucro) && `Lucro por peça: ${brl(lucro)}`}</p>
