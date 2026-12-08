@@ -57,8 +57,8 @@ async function dados() {
     const MODELOS = [['Legging cós alto', 'Vida Fit', 'Fitness', 49, 119.9], ['Top nadador', 'Vida Fit', 'Fitness', 28, 69.9], ['Vestido midi canelado', 'Aurora', 'Vestidos', 72, 189.9], ['Camiseta básica algodão', 'Aurora', 'Camisetas', 22, 59.9]]
     let n = 0
     for (const [nome, marca, categoria, custo, preco] of MODELOS) {
-      const vs = ['Preto', 'Rosa'].flatMap(cor => ['P', 'M', 'G', 'GG'].map(tamanho => ({ cor, tamanho, sku: `TESTE-${++n}` })))
-      await rpc('cadastrar_produtos', { p_dados: { nome, marca, categoria, custo, preco, minimo: 2, local: 'Arara 1', fornecedor: 'Fornecedor fictício' }, p_variacoes: vs, p_qtd: 8 })
+      const vs = ['Preto', 'Rosa'].flatMap(cor => ['P', 'M', 'G', 'GG'].map(tamanho => ({ cor, tamanho, sku: `TESTE-${++n}`, qtd: 8 })))
+      await rpc('cadastrar_produtos', { p_dados: { nome, marca, categoria, custo, preco, minimo: 2, local: 'Arara 1', fornecedor: 'Fornecedor fictício' }, p_variacoes: vs })
     }
     const ps = ok(await sb.from('produtos').select('id,sku,preco').order('sku')).sort((a, b) => a.sku.split('-')[1] - b.sku.split('-')[1])
     const mover = (p, tipo, qtd, valor, motivo) => rpc('registrar_movimento', { p_chave: uuid(), p_produto: p.id, p_tipo: tipo, p_qtd: qtd, p_valor: valor, p_motivo: motivo, p_data: null })

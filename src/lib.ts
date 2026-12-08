@@ -10,6 +10,7 @@ export type Produto = {
   sku: string; qtd: number; minimo: number; preco: number; local: string; foto: string | null
   arquivado: boolean; em_condicional: number; custo?: number; fornecedor?: string
 }
+export type Grade = { id: string; nome: string; tamanhos: string[] }
 export type Encomenda = {
   id: string; produto_id: string | null; marca: string; nome: string; cor: string; tamanho: string; qtd: number
   cliente: string; obs: string; status: 'apedir' | 'pedido' | 'recebido'
@@ -33,7 +34,6 @@ export type Relatorio = {
   vendedores: LinhaRel[]; por_produto: Record<string, number>
 }
 
-export const TAMS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG', '34', '36', '38', '40', '42', '44', 'U']
 export const PAGAMENTOS: Record<string, string> = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', outro: 'Outro' }
 export const PAPEIS: Record<Papel, string> = { admin: 'Admin', dono: 'Dono', vendedor: 'Vendedor', leitor: 'Só leitura' }
 
@@ -66,9 +66,19 @@ export const paraCampo = (n: number | undefined) => Number(n || 0).toFixed(2).re
 export const rotulo = (p: { nome: string; cor: string; tamanho: string }) => [p.nome, p.cor, p.tamanho].filter(Boolean).join(', ')
 export const situacao = (p: Produto) => (p.qtd <= 0 ? 'zerado' : p.qtd <= p.minimo ? 'baixo' : 'ok')
 export const SIT: Record<string, string> = { ok: 'Normal', baixo: 'Estoque baixo', zerado: 'Esgotado' }
-export const ordemTam = (t: string) => { const i = TAMS.indexOf(t); return i < 0 ? 99 : i }
+export const porNome = (a: Grade, b: Grade) => a.nome.localeCompare(b.nome, 'pt-BR')
+/** Posição de cada tamanho. Num tamanho de duas grades, vale a grade que vem primeiro pelo nome. */
+let posicoes = new Map<string, number>()
+export function definirGrades(gs: Grade[]) {
+  const m = new Map<string, number>()
+  ;[...gs].sort(porNome).forEach((g, i) => g.tamanhos.forEach((t, j) => { const k = t.toLowerCase(); if (!m.has(k)) m.set(k, i * 100 + j) }))
+  posicoes = m
+}
+/** Tamanho fora das grades vai para o fim, em ordem de texto. */
+export const compararTam = (a: string, b: string) =>
+  (posicoes.get(a.toLowerCase()) ?? 1e9) - (posicoes.get(b.toLowerCase()) ?? 1e9) || a.localeCompare(b, 'pt-BR', { numeric: true })
 export const ordem = (a: Produto, b: Produto) =>
-  a.nome.localeCompare(b.nome, 'pt-BR') || a.cor.localeCompare(b.cor, 'pt-BR') || ordemTam(a.tamanho) - ordemTam(b.tamanho)
+  a.nome.localeCompare(b.nome, 'pt-BR') || a.cor.localeCompare(b.cor, 'pt-BR') || compararTam(a.tamanho, b.tamanho)
 export const casa = (p: Produto, q: string) => {
   const t = [p.nome, p.cor, p.sku, p.tamanho, p.colecao, p.marca].join(' ').toLowerCase()
   return q.trim().toLowerCase().split(/\s+/).every(x => t.includes(x))
