@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { fotoUrl, msgErro, type Bolsa, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
+import { fotoUrl, msgErro, type Bolsa, type Cliente, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
 
 export type Item = { produto_id: string; qtd: string; preco: string }
 export type Ctx = {
-  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; grades: Grade[]; versao: number
+  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; grades: Grade[]; clientes: Cliente[]; versao: number
   dono: boolean; vende: boolean
   recarregar: () => Promise<void>; recarregarLoja: () => Promise<void>; avisar: (m: string) => void
   carrinho: Item[]; setCarrinho: (f: (c: Item[]) => Item[]) => void; vender: (p: Produto) => void
@@ -20,13 +20,14 @@ export function Janela({ titulo, fechar, salvar, botao = 'Salvar', perigo, extra
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal() }, [])
   async function enviar(e: FormEvent) {
-    e.preventDefault()
+    // Uma janela aberta de dentro de outra (pelo portal) não envia a de fora.
+    e.preventDefault(); e.stopPropagation()
     if (!salvar || ocupado) return
     setErro(''); setOcupado(true)
     try { await salvar() } catch (x) { setErro(msgErro(x)) } finally { setOcupado(false) }
   }
   return (
-    <dialog ref={ref} aria-label={titulo} onClose={fechar} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); if (!ocupado) fechar() }}>
+    <dialog ref={ref} aria-label={titulo} onClose={e => { if (e.target === ref.current) fechar() }} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); if (!ocupado) fechar() }}>
       <form onSubmit={enviar} noValidate>
         <h2>{titulo}</h2>
         {children}

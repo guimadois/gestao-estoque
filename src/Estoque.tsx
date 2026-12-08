@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
+import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixarCsv, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
 import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
@@ -25,13 +25,7 @@ export function Estoque() {
 
   function csv() {
     const cab = ['SKU', 'Modelo', 'Marca', 'Cor', 'Tamanho', 'Categoria', 'Coleção', 'Quantidade', 'Em condicional', 'Mínimo', 'Preço', 'Local', ...(dono ? ['Custo', 'Fornecedor'] : [])]
-    const cel = (v: unknown) => {
-      let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '')
-      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // a planilha não executa o texto como fórmula
-      return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
-    }
-    const linhas = lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.em_condicional, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])].map(cel).join(';'))
-    baixar(`estoque-${hoje()}.csv`, '﻿' + cab.join(';') + '\n' + linhas.join('\n'), 'text/csv')
+    baixarCsv(`estoque-${hoje()}.csv`, cab, lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.em_condicional, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])]))
   }
 
   // Abre a edição no primeiro tamanho da cor. Na janela dá para trocar o tamanho.
@@ -41,10 +35,9 @@ export function Estoque() {
   return <>
     <Titulo grupo="Dia a dia" acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
       {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</>}>Estoque</Titulo>
-    <dl className="contas"><div className="um"><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>A preço de venda</dt><dd>{brl(soma(p => (p.qtd + p.em_condicional) * p.preco))}</dd></div>
-      {dono && <div><dt>Pelo custo</dt><dd>{brl(soma(p => (p.qtd + p.em_condicional) * (p.custo || 0)))}</dd></div>}
-      <div><dt>Em condicional</dt><dd>{soma(p => p.em_condicional)}</dd></div>
-      <div className="um"><dt>Estoque baixo</dt><dd>{lista.filter(p => situacao(p) === 'baixo').length}</dd></div><div className="um"><dt>Esgotadas</dt><dd>{lista.filter(p => situacao(p) === 'zerado').length}</dd></div></dl>
+    {/* Valores do estoque (venda, custo, margem) ficam na aba Financeiro, longe do balcão. */}
+    <dl className="contas"><div><dt>Peças</dt><dd>{soma(p => p.qtd)}</dd></div><div><dt>Em condicional</dt><dd>{soma(p => p.em_condicional)}</dd></div>
+      <div><dt>Estoque baixo</dt><dd>{lista.filter(p => situacao(p) === 'baixo').length}</dd></div><div><dt>Esgotadas</dt><dd>{lista.filter(p => situacao(p) === 'zerado').length}</dd></div></dl>
     <div className="filtros">
       <input type="search" aria-label="Buscar" placeholder="Buscar modelo, cor ou SKU" value={q} onChange={e => setQ(e.target.value)} />
       {filtro('Marca', marca, setMarca, unicos(produtos.map(p => p.marca)))}
@@ -59,8 +52,9 @@ export function Estoque() {
         {vende && <p className="dica">Toque em um número para pôr a peça na venda.{dono && ' Toque no lápis para editar.'}</p>}
         <div className="modelos">{[...grupos.values()].map(ps => {
           const tams = [...new Set(ps.map(p => p.tamanho))].sort(compararTam), cores = [...new Set(ps.map(p => p.cor))]
+          const precos = ps.map(p => p.preco), menor = Math.min(...precos), maior = Math.max(...precos)
           return <section className="modelo" key={ps[0].id}>
-            <header><Foto foto={ps.find(p => p.foto)?.foto || null} nome={ps[0].nome} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças</p></div></header>
+            <header><Foto foto={ps.find(p => p.foto)?.foto || null} nome={ps[0].nome} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças, {menor === maior ? brl(menor) : `${brl(menor)} a ${brl(maior)}`}</p></div></header>
             <div className="rola"><table className="grade"><thead><tr><td />{tams.map(t => <th key={t} scope="col">{t || 'Único'}</th>)}</tr></thead>
               <tbody>{cores.map(cor => <tr key={cor}><th scope="row">{dono ? <div className="cor">
                 <button className="leve" onClick={() => editarCor(ps, cor)}>{cor || 'Sem cor'}</button>
@@ -71,11 +65,11 @@ export function Estoque() {
                   return <td key={t}>{vende ? <button className={'tag ' + s} disabled={p.qtd <= 0} aria-label={`Vender ${dica}`} title={dica} onClick={() => vender(p)}>{p.qtd}</button> : <span className={'tag ' + s} title={dica}>{p.qtd}</span>}{p.em_condicional > 0 && <small className="fora">+{p.em_condicional} fora</small>}</td> })}</tr>)}</tbody></table></div>
             {ps.some(p => p.em_condicional > 0) && <div className="condicional"><strong>Em condicional</strong>{ps.filter(p => p.em_condicional > 0).map(p => <small key={p.id}>{[p.cor, p.tamanho].filter(Boolean).join(', ') || p.nome}: {vende ? comQuem(p).join('; ') : p.em_condicional}</small>)}</div>}
           </section> })}</div></>
-      : <ul className="linhas">{lista.map(p => { const s = situacao(p), mg = p.preco > 0 && p.custo !== undefined ? Math.round((p.preco - p.custo) / p.preco * 100) : null
+      : <ul className="linhas">{lista.map(p => { const s = situacao(p)
         return <li key={p.id}><Foto foto={p.foto} nome={p.nome} p />
           <div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}{p.marca && `, ${p.marca}`}{p.local && `, em ${p.local}`}</small>{p.em_condicional > 0 && <small>+{p.em_condicional} em condicional{vende && `: ${comQuem(p).join('; ')}`}</small>}</div>
           <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
-          <div className="dado"><strong>{brl(p.preco)}</strong>{dono && <small>custo {brl(p.custo || 0)}{mg !== null && `, margem ${mg}%`}</small>}</div>
+          <div className="dado"><strong>{brl(p.preco)}</strong></div>
           <div className="acoes">{vende && <button className="forte" disabled={p.qtd <= 0} onClick={() => vender(p)}>Vender</button>}{dono && <><button onClick={() => setEntrada(p)}>Entrada</button><button onClick={() => setForm({ id: p })}>Editar</button></>}</div></li> })}</ul>}
     {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} trocaTam={form.grade} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
     {entrada && <MovimentoForm tipo="entrada" peca={entrada.id} fechar={() => setEntrada(null)} />}

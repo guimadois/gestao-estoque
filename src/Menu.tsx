@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Settings, ShoppingBag, Shirt, Truck, X, type LucideIcon } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDownToLine, ArrowUpFromLine, BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Settings, ShoppingBag, Shirt, Truck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
 import { fotoUrl, PAPEIS, type Loja, type Perfil } from './lib'
 
-export type Aba = 'estoque' | 'venda' | 'movimentos' | 'condicionais' | 'encomendas' | 'reposicao' | 'relatorios' | 'ajustes'
-export type ItemMenu = { aba: Aba; texto: string; grupo: string; conta?: number }
+export type Aba = 'estoque' | 'venda' | 'movimentos' | 'entradas' | 'saidas' | 'condicionais' | 'clientes' | 'encomendas' | 'reposicao' | 'relatorios' | 'financeiro' | 'ajustes'
+/** Item com `sub` mostra os subitens logo abaixo dele; o próprio item leva ao primeiro deles no celular. */
+export type ItemMenu = { aba: Aba; texto: string; grupo: string; conta?: number; sub?: { aba: Aba; texto: string }[] }
+const abasDe = (i: ItemMenu) => [i.aba, ...(i.sub || []).map(x => x.aba)]
 
-export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, condicionais: HandHeart, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, ajustes: Settings }
+export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, entradas: ArrowDownToLine, saidas: ArrowUpFromLine, condicionais: HandHeart, clientes: Users, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, financeiro: Wallet, ajustes: Settings }
 
 export function Icone({ aba }: { aba: Aba }) {
   const I = ICONES[aba]
@@ -38,8 +40,13 @@ export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
   const escolher = (a: Aba) => { setAberto(false); ir(a) }
   const lista = (mini: boolean) => <>
     <nav aria-label="Partes do app">{grupos.map(g => <div className="grupo" key={g}><p>{g}</p>
-      {itens.filter(i => i.grupo === g).map(i => <button key={i.aba} className="item" title={mini ? i.texto : undefined} aria-current={aba === i.aba ? 'page' : undefined} onClick={() => escolher(i.aba)}>
-        <Icone aba={i.aba} /><span>{i.texto}</span>{i.conta ? <b className="conta">{i.conta}</b> : null}</button>)}</div>)}</nav>
+      {itens.filter(i => i.grupo === g).map(i => {
+        const botao = (x: { aba: Aba; texto: string; conta?: number }, dica = x.texto) => <button key={x.aba} className="item" title={mini ? dica : undefined} aria-current={aba === x.aba ? 'page' : undefined} onClick={() => escolher(x.aba)}>
+          <Icone aba={x.aba} /><span>{x.texto}</span>{x.conta ? <b className="conta">{x.conta}</b> : null}</button>
+        // No menu recolhido, só os ícones dos subitens; o nome do item aparece na dica.
+        return i.sub ? <Fragment key={i.aba}><div className="item pai" aria-hidden={mini || undefined}><Icone aba={i.aba} /><span>{i.texto}</span></div>
+          <div className="subs" role="group" aria-label={i.texto}>{i.sub.map(x => botao(x, `${i.texto}: ${x.texto}`))}</div></Fragment> : botao(i)
+      })}</div>)}</nav>
     <div className="pessoa"><strong>{perfil.nome}</strong><small>{PAPEIS[perfil.papel]}</small></div>
   </>
   // No celular, as três primeiras telas ficam sempre à mão e o resto vai para o Menu.
@@ -50,8 +57,8 @@ export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
       <button className="recolher" onClick={alternar} aria-expanded={!recolhido} aria-label={recolhido ? 'Abrir o menu' : 'Recolher o menu'}><ChevronLeft aria-hidden="true" /></button></aside>
     <header className="topo"><div className="nome"><NomeLoja loja={loja} /></div></header>
     <nav className="barra" aria-label="Atalhos">
-      {diretos.map(i => { const I = ICONES[i.aba]; return <button key={i.aba} aria-current={aba === i.aba ? 'page' : undefined} onClick={() => ir(i.aba)}><I aria-hidden="true" /><span>{i.texto}</span>{i.conta ? <b className="conta">{i.conta}</b> : null}</button> })}
-      <button aria-haspopup="dialog" aria-current={resto.some(i => i.aba === aba) ? 'true' : undefined} onClick={() => setAberto(true)}><IconeMenu aria-hidden="true" /><span>Menu</span>{pendentes ? <b className="conta">{pendentes}</b> : null}</button>
+      {diretos.map(i => { const I = ICONES[i.aba]; return <button key={i.aba} aria-current={abasDe(i).includes(aba) ? 'page' : undefined} onClick={() => ir(i.aba)}><I aria-hidden="true" /><span>{i.texto}</span>{i.conta ? <b className="conta">{i.conta}</b> : null}</button> })}
+      <button aria-haspopup="dialog" aria-current={resto.some(i => abasDe(i).includes(aba)) ? 'true' : undefined} onClick={() => setAberto(true)}><IconeMenu aria-hidden="true" /><span>Menu</span>{pendentes ? <b className="conta">{pendentes}</b> : null}</button>
     </nav>
     {aberto && <Gaveta fechar={() => setAberto(false)}><div className="menu"><div className="nome"><NomeLoja loja={loja} /><button className="fechar" aria-label="Fechar menu" onClick={() => setAberto(false)}><X aria-hidden="true" /></button></div>{lista(false)}</div></Gaveta>}
   </>

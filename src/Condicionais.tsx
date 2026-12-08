@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { brl, casa, dataCurta, dataIso, diaCurto, diaSP, diasDeAtraso, hoje, inteiro, PAGAMENTOS, paraCampo, pendente, rotulo, rpc, valor, type Bolsa } from './lib'
+import { brl, casa, dataCurta, dataIso, diaCurto, diaSP, diasDeAtraso, hoje, inteiro, PAGAMENTOS, paraCampo, pendente, rotulo, rpc, valor, type Bolsa, type Cliente } from './lib'
+import { EscolheCliente } from './Clientes'
 import { Campo, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const PRAZO_PADRAO = 3
@@ -30,15 +31,17 @@ export function Condicionais() {
 }
 
 function Abrir({ fechar }: { fechar: () => void }) {
-  const { produtos, recarregar, avisar } = useApp()
+  const { produtos, clientes, recarregar, avisar } = useApp()
   const id = useRef(crypto.randomUUID())
-  const [cliente, setCliente] = useState(''), [fone, setFone] = useState(''), [saida, setSaida] = useState(hoje()), [prazo, setPrazo] = useState(somaDias(hoje(), PRAZO_PADRAO))
+  const [cliente, setCliente] = useState<Cliente | null>(null), [fone, setFone] = useState(''), [saida, setSaida] = useState(hoje()), [prazo, setPrazo] = useState(somaDias(hoje(), PRAZO_PADRAO))
   const [q, setQ] = useState(''), [itens, setItens] = useState<{ produto_id: string; qtd: string }[]>([])
   const achados = q.trim() ? produtos.filter(p => p.qtd > 0 && casa(p, q) && !itens.some(i => i.produto_id === p.id)).slice(0, 8) : []
+  // O telefone vem do cadastro. Sem ele, o que for digitado aqui é gravado no cadastro.
+  const foneCadastro = (cliente && clientes.find(c => c.id === cliente.id) || cliente)?.telefone || ''
   const mudaSaida = (d: string) => { setSaida(d); if (d) setPrazo(somaDias(d, PRAZO_PADRAO)) }
   async function salvar() {
-    if (!cliente.trim()) parar('Informe o nome da cliente.')
-    if (!fone.trim()) parar('Informe o telefone da cliente.')
+    if (!cliente) parar('Escolha a cliente ou cadastre uma nova.')
+    if (!foneCadastro && !fone.trim()) parar('Informe o telefone da cliente.')
     if (!saida || !prazo) parar('Informe a saída e o prazo.')
     if (prazo < saida) parar('O prazo não pode vir antes da saída.')
     if (!itens.length) parar('Adicione ao menos uma peça.')
@@ -48,13 +51,13 @@ function Abrir({ fechar }: { fechar: () => void }) {
       if (!(inteiro(i.qtd) > 0)) parar(`Informe a quantidade de ${rotulo(p!)} em número inteiro.`)
       if (inteiro(i.qtd) > p!.qtd) parar(`Só há ${p!.qtd} em estoque de ${rotulo(p!)}.`)
     }
-    await rpc('abrir_bolsa', { p_id: id.current, p_itens: itens.map(i => ({ produto_id: i.produto_id, qtd: inteiro(i.qtd) })), p_cliente: cliente.trim(), p_telefone: fone.trim(), p_saida: dataIso(saida), p_prazo: prazo })
+    await rpc('abrir_bolsa', { p_id: id.current, p_itens: itens.map(i => ({ produto_id: i.produto_id, qtd: inteiro(i.qtd) })), p_cliente: cliente!.nome, p_telefone: foneCadastro || fone.trim(), p_cliente_id: cliente!.id, p_saida: dataIso(saida), p_prazo: prazo })
     avisar('Bolsa aberta'); fechar(); recarregar()
   }
   return <Janela titulo="Abrir bolsa" botao="Abrir bolsa" fechar={fechar} salvar={salvar}>
     <div className="campos">
-      <Campo label="Cliente"><input value={cliente} maxLength={80} onChange={e => setCliente(e.target.value)} /></Campo>
-      <Campo label="Telefone"><input type="tel" value={fone} maxLength={30} onChange={e => setFone(e.target.value)} /></Campo>
+      <EscolheCliente valor={cliente} mudar={setCliente} />
+      {cliente && !foneCadastro && <Campo label="Telefone, gravado no cadastro" largo><input type="tel" value={fone} maxLength={30} onChange={e => setFone(e.target.value)} /></Campo>}
       <Campo label="Saída"><input type="date" max={hoje()} value={saida} onChange={e => mudaSaida(e.target.value)} /></Campo>
       <Campo label="Prazo de devolução"><input type="date" min={saida} value={prazo} onChange={e => setPrazo(e.target.value)} /></Campo>
       {/* Enter na busca não envia o formulário. */}

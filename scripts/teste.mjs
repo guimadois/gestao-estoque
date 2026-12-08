@@ -56,7 +56,7 @@ async function dados() {
   console.log('Apagando dados e contas…')
   // As grades de tamanho ficam: são configuração, não movimento.
   sql(`truncate public.movimento_custos, public.movimentos, public.bolsa_itens, public.vendas, public.bolsas,
-    public.encomendas, public.produto_custos, public.produtos restart identity cascade;
+    public.encomendas, public.clientes, public.produto_custos, public.produtos restart identity cascade;
     delete from auth.users;`)
   const fotos = ok(await adm.storage.from('fotos').list('', { limit: 1000 }))
   if (fotos.length) ok(await adm.storage.from('fotos').remove(fotos.map(f => f.name)))

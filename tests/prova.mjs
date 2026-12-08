@@ -20,6 +20,12 @@ const ESTRAGOS = [
   ['cadastro usa a mesma quantidade em tudo', 'public.cadastrar_produtos', 'r.qtd::int', '1', /not ok .*cada cor e tamanho com a sua quantidade/],
   ['cadastro aceita cor repetida', 'public.cadastrar_produtos', 'having count(*) > 1', 'having false', /not ok .*cor repetida não grava/],
   ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
+  ['vendedor exclui cliente', 'public.excluir_cliente', `perform privado.exigir('dono');`, 'null;', /not ok .*só dono exclui/],
+  ['exclusão apaga o cliente', 'public.excluir_cliente', 'update public.clientes set excluido = true where', 'delete from public.clientes where', /not ok .*mantém a linha/],
+  ['CPF sem conferir o dígito', 'privado.cpf_valido', 'return (s * 10) % 11 % 10 = d[11];', 'return true;', /not ok .*CPF e e-mail conferidos/],
+  ['telefone repetido passa', 'privado.conferir_contato', 'privado.chave_fone(telefone) = privado.chave_fone(p_fone)', 'false', /not ok .*CPF e e-mail conferidos/],
+  ['editar encomenda troca o nome gravado', 'public.salvar_encomenda', 'when v_antes.cliente_id = v_cli_id then v_antes.cliente', 'when false then null', /not ok .*nome do momento/],
+  ['migração junta telefones diferentes', 'privado.criar_clientes', "privado.chave_fone(telefone),\n", "'x',\n", /not ok .*nomes antigos viram clientes/],
 ]
 const c = new pg.Client({ connectionString: url })
 await c.connect()

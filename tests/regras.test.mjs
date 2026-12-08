@@ -73,7 +73,7 @@ test('conta nova entra bloqueada e sem ver nada', () => sessao(async s => {
 }))
 
 test('sem login não lê tabelas nem chama funções', () => sessao(async s => {
-  for (const t of ['produtos', 'produto_custos', 'vendas', 'encomendas', 'movimentos', 'movimento_custos', 'perfis']) await s.nega('anonimo', '42501', `select * from ${t}`)
+  for (const t of ['produtos', 'produto_custos', 'vendas', 'encomendas', 'movimentos', 'movimento_custos', 'perfis', 'clientes']) await s.nega('anonimo', '42501', `select * from ${t}`)
   await s.nega('anonimo', '42501', 'select baixar_backup()')
   await s.nega('anonimo', '42501', VENDA, venda([[uuid(), 1]]))
 }))
@@ -289,7 +289,7 @@ test('backup restaura igual e só em estoque vazio', () => sessao(async s => {
   const ler = async () => { const { gerado, ...x } = (await s.como('dono', 'select baixar_backup() b'))[0].b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const bruto = (await s.como('dono', 'select baixar_backup() b'))[0].b, antes = await ler()
   await s.nega('dono', /estoque vazio/, 'select restaurar_backup($1)', [bruto])
-  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
+  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
   await s.nega('dono', /backup válido/, 'select restaurar_backup($1)', [{ app: 'outro' }])
   await s.como('dono', 'select restaurar_backup($1)', [bruto])
   assert.deepEqual(await ler(), antes)
@@ -465,20 +465,81 @@ test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(asyn
   const bruto = async () => (await s.como('dono', 'select baixar_backup() b'))[0].b
   const ler = b => { const { gerado, ...x } = b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const b = await bruto()
-  assert.equal(b.versao, 3); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
-  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  assert.equal(b.versao, 4); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
   await limpar()
   await s.como('dono', 'select restaurar_backup($1)', [b])
   assert.deepEqual(ler(await bruto()), ler(b))
   await s.como('vendedor', FECHA, fecha(id, [[a, 1, 0]]))
   await limpar()
-  const { bolsas, bolsa_itens, grades, ...v1 } = { ...b, versao: 1 }
+  const { bolsas, bolsa_itens, grades, clientes, ...v1 } = { ...b, versao: 1 }
   v1.produtos = v1.produtos.map(({ em_condicional, ...p }) => p)
-  v1.vendas = v1.vendas.map(({ bolsa_id, ...x }) => x)
+  v1.vendas = v1.vendas.map(({ bolsa_id, cliente_id, ...x }) => x)
+  v1.encomendas = v1.encomendas.map(({ cliente_id, ...x }) => x)
   v1.movimentos = v1.movimentos.filter(m => !m.bolsa_id).map(({ bolsa_id, ...x }) => x)
   v1.movimento_custos = v1.movimento_custos.filter(c => v1.movimentos.some(m => m.id === c.movimento_id))
   await s.como('dono', 'select restaurar_backup($1)', [v1])
   assert.equal(await fora(s, a), 0)
+}))
+
+// ---------- Histórico: entradas, saídas e planilha ----------
+const FILTRO = `${HOJE}, $1::text, $2::text[], $3::text, $4::boolean`
+/** Uma peça com todos os tipos de movimento: entrada, venda estornada, devolução, ajuste e bolsa. */
+async function historicoCompleto(s) {
+  const [a] = await pecas(s, 1), venda1 = uuid(), bolsa = uuid()
+  const [{ sku }] = await s.como('admin', 'select sku from produtos where id=$1', [a])
+  await s.como('vendedor', VENDA, venda([[a, 2]], { id: venda1, desconto: 10 }))
+  await s.como('vendedor', MOV, mov(a, 'devolucao', 1, 90))
+  await s.como('dono', MOV, mov(a, 'ajuste', 5))
+  await s.como('vendedor', ABRE, abre([[a, 1]], { id: bolsa }))
+  await s.como('vendedor', FECHA, fecha(bolsa, [[a, 1, 0]]))
+  const [m] = await s.como('admin', 'select id from movimentos where venda_id=$1', [venda1])
+  await s.como('dono', 'select estornar($1,$2)', [m.id, ''])
+  return sku
+}
+const tipos = rs => rs.map(r => r.tipo).sort()
+const num = v => (v === null ? null : Number(v))
+
+test('histórico: entradas e saídas pelo sinal, com resumo e filtros', () => sessao(async s => {
+  const sku = await historicoCompleto(s)
+  const lista = (quem, sentido, ts = null, sem = false) => s.como(quem, `select * from historico(${FILTRO})`, [sentido, ts, sku, sem])
+  assert.deepEqual(tipos(await lista('leitor', 'entrada')), ['devolucao', 'entrada', 'estorno', 'retorno'])
+  assert.deepEqual(tipos(await lista('leitor', 'saida')), ['ajuste', 'condicional', 'saida'])
+  assert.equal((await lista('leitor', null)).length, 7)
+  assert.deepEqual(tipos(await lista('leitor', null, ['ajuste', 'retorno'])), ['ajuste', 'retorno'])
+  assert.deepEqual(tipos(await lista('leitor', null, null, true)), ['ajuste', 'condicional', 'devolucao', 'entrada', 'retorno'])
+  assert.equal((await lista('pendente', null)).length, 0)
+  await s.nega('anonimo', '42501', `select * from historico(${FILTRO})`, [null, null, sku, false])
+  // Fora do período não aparece.
+  assert.equal((await s.como('dono', `select * from historico(current_date + 1, current_date + 2, null, null, $1, false)`, [sku])).length, 0)
+  const resumo = async (sentido, sem = false) => (await s.como('leitor', `select resumo_historico(${FILTRO}) r`, [sentido, null, sku, sem]))[0].r
+  assert.deepEqual(await resumo(null), { entraram: 14, sairam: 7, linhas: 7 })
+  assert.deepEqual(await resumo('entrada'), { entraram: 14, sairam: 0, linhas: 4 })
+  assert.deepEqual(await resumo(null, true), { entraram: 12, sairam: 5, linhas: 5 })
+}))
+
+test('planilha do histórico: custo só para o dono, leitor não exporta', () => sessao(async s => {
+  const sku = await historicoCompleto(s)
+  const exportar = async quem => Object.fromEntries((await s.como(quem, `select * from exportar_historico(${FILTRO})`, [null, null, sku, false]))
+    .map(r => [r.tipo, { delta: r.delta, valor: num(r.valor), custo: num(r.custo), total: num(r.custo_total), cliente: r.cliente, pagamento: r.pagamento, estornado: r.estornado }]))
+  const d = await exportar('dono')
+  assert.deepEqual(d.saida, { delta: -2, valor: 190, custo: 40, total: -80, cliente: '', pagamento: 'pix', estornado: true })
+  assert.deepEqual(d.estorno, { delta: 2, valor: -190, custo: 40, total: 80, cliente: '', pagamento: 'pix', estornado: false })
+  assert.deepEqual(d.devolucao, { delta: 1, valor: -90, custo: 40, total: 40, cliente: '', pagamento: '', estornado: false })
+  assert.deepEqual(d.entrada, { delta: 10, valor: null, custo: 40, total: 400, cliente: '', pagamento: '', estornado: false })
+  // Condicional, retorno e ajuste só movem peças.
+  for (const t of ['condicional', 'retorno', 'ajuste']) { assert.equal(d[t].valor, null); assert.equal(d[t].custo, null); assert.equal(d[t].total, null) }
+  assert.equal(d.condicional.cliente, 'Cliente fictícia')
+  assert.deepEqual(await exportar('mantenedor'), d)
+  const v = await exportar('vendedor')
+  assert.equal(Object.keys(v).length, 7)
+  for (const r of Object.values(v)) { assert.equal(r.custo, null); assert.equal(r.total, null) }
+  assert.equal(v.saida.valor, 190); assert.equal(v.condicional.cliente, 'Cliente fictícia')
+  for (const quem of ['leitor', 'pendente', 'anonimo']) await s.nega(quem, '42501', `select * from exportar_historico(${FILTRO})`, [null, null, sku, false])
+  // Páginas pelo último id recebido.
+  const ids = (await s.como('dono', `select id from exportar_historico(${FILTRO})`, [null, null, sku, false])).map(r => Number(r.id))
+  const resto = await s.como('dono', `select id from exportar_historico(${FILTRO}, $5)`, [null, null, sku, false, ids[2]])
+  assert.deepEqual(resto.map(r => Number(r.id)), ids.slice(3))
 }))
 
 // ---------- Grades de tamanho ----------
@@ -605,3 +666,159 @@ test('bolsas com as mesmas peças em ordem trocada não travam', async () => {
   assert.ok(r.every(x => x === 'ok'), r.join(' | '))
   await confere([a, b])
 })
+
+// ---------- Clientes ----------
+const CLI = 'select salvar_cliente($1,$2)'
+const fone = () => '11 9' + String(Math.random()).slice(2, 10)
+/** CPF com dígito verificador certo. */
+function cpf() {
+  const d = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10))
+  for (const n of [9, 10]) d.push(d.reduce((a, x, i) => a + x * (n + 1 - i), 0) * 10 % 11 % 10)
+  return d.join('')
+}
+const novoCliente = async (s, dados, quem = 'vendedor', id = uuid()) => { await s.como(quem, CLI, [id, dados]); return id }
+const cli = async (s, id) => (await s.como('admin', 'select nome, telefone, cpf, email, excluido from clientes where id=$1', [id]))[0]
+
+test('clientes: dono e vendedor cadastram, só dono exclui, leitor não vê', () => sessao(async s => {
+  const a = await novoCliente(s, { nome: 'Pelo vendedor' })
+  const b = await novoCliente(s, { nome: 'Pelo dono' }, 'dono')
+  await novoCliente(s, { nome: 'Pelo admin' }, 'mantenedor')
+  await s.como('vendedor', CLI, [b, { nome: 'Editado pelo vendedor' }])
+  assert.equal((await cli(s, b)).nome, 'Editado pelo vendedor')
+  for (const quem of ['dono', 'vendedor', 'mantenedor']) assert.ok((await s.como(quem, 'select id from clientes where id=$1', [a])).length)
+  for (const quem of ['leitor', 'pendente']) {
+    assert.equal((await s.como(quem, 'select * from clientes')).length, 0)
+    await s.nega(quem, '42501', CLI, [uuid(), { nome: 'X' }])
+    await s.nega(quem, '42501', 'select excluir_cliente($1)', [a])
+  }
+  await s.nega('anonimo', '42501', 'select * from clientes')
+  await s.nega('anonimo', '42501', CLI, [uuid(), { nome: 'X' }])
+  await s.nega('vendedor', '42501', 'select excluir_cliente($1)', [a])
+  for (const quem of ['dono', 'vendedor']) {
+    await s.nega(quem, '42501', `update clientes set nome = 'X'`)
+    await s.nega(quem, '42501', 'delete from clientes')
+    await s.nega(quem, '42501', `insert into clientes (id, nome) values ($1, 'X')`, [uuid()])
+  }
+  await s.como('dono', 'select excluir_cliente($1)', [a])
+  await s.como('mantenedor', 'select excluir_cliente($1)', [b])
+}))
+
+test('cliente: só o nome é obrigatório, com telefone, CPF e e-mail conferidos', () => sessao(async s => {
+  const so = await novoCliente(s, { nome: '  Só   o nome  ' })
+  assert.deepEqual(await cli(s, so), { nome: 'Só o nome', telefone: null, cpf: null, email: null, excluido: false })
+  const c = cpf(), t = fone(), id = uuid()
+  await novoCliente(s, { nome: 'Completo', telefone: t, cpf: `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`, email: 'a@b.com' }, 'vendedor', id)
+  assert.deepEqual(await cli(s, id), { nome: 'Completo', telefone: t, cpf: c, email: 'a@b.com', excluido: false })
+  const ruim = (erro, dados) => s.nega('vendedor', erro, CLI, [uuid(), dados])
+  await ruim(/nome do cliente/, { nome: '   ' })
+  await ruim(/até 80/, { nome: 'x'.repeat(81) })
+  await ruim(/até 30/, { nome: 'X', telefone: '1'.repeat(31) })
+  await ruim(/esse telefone/, { nome: 'Outro', telefone: t })
+  await ruim(/esse telefone/, { nome: 'Outro', telefone: `(${t.slice(0, 2)})${t.slice(3)}` })
+  await ruim(/esse CPF/, { nome: 'Outro', cpf: c })
+  for (const x of [c.slice(0, 10) + ((Number(c[10]) + 1) % 10), '11111111111', '123', 'abc.def.ghi-jk', c + '0'])
+    await ruim(/CPF inválido/, { nome: 'Outro', cpf: x })
+  for (const x of ['a@b', 'sem arroba.com', 'a b@c.com']) await ruim(/E-mail inválido/, { nome: 'Outro', email: x })
+  // Editar o próprio cadastro não conta como repetido.
+  await s.como('vendedor', CLI, [id, { nome: 'Completo editado', telefone: t, cpf: c }])
+  // Dois clientes podem ter o mesmo nome.
+  await novoCliente(s, { nome: 'Completo editado' })
+  assert.equal((await s.como('admin', `select count(*)::int n from clientes where nome = 'Completo editado'`))[0].n, 2)
+}))
+
+test('excluir cliente marca excluido, mantém a linha e libera telefone e CPF', () => sessao(async s => {
+  const [a] = await pecas(s), c = cpf(), t = fone(), v = uuid()
+  const id = await novoCliente(s, { nome: 'Vai sair', telefone: t, cpf: c })
+  await s.como('vendedor', 'select registrar_venda($1,$2,$3,$4,$5,$6,null,$7)', [...venda([[a, 1]], { id: v }).slice(0, 6), id])
+  await s.como('dono', 'select excluir_cliente($1)', [id])
+  assert.deepEqual(await cli(s, id), { nome: 'Vai sair', telefone: t, cpf: c, email: null, excluido: true })
+  await s.nega('dono', /não encontrado/, 'select excluir_cliente($1)', [id])
+  await s.nega('vendedor', /não encontrado/, CLI, [id, { nome: 'Voltou' }])
+  await s.nega('vendedor', /Cliente não encontrado/, 'select registrar_venda($1,$2,$3,$4,$5,$6,null,$7)', [...venda([[a, 1]]).slice(0, 6), id])
+  await novoCliente(s, { nome: 'Novo dono do número', telefone: t, cpf: c })
+  // A venda continua ligada ao cliente excluído e mostrando o nome.
+  const [x] = await s.como('vendedor', 'select v.cliente, c.nome, c.excluido from vendas v join clientes c on c.id = v.cliente_id where v.id=$1', [v])
+  assert.deepEqual(x, { cliente: 'Vai sair', nome: 'Vai sair', excluido: true })
+}))
+
+test('venda, encomenda e bolsa guardam o cliente e o nome do momento', () => sessao(async s => {
+  const [a, b] = await pecas(s), v = uuid(), enc = uuid(), bolsa = uuid(), fv = uuid(), t = fone()
+  const id = await novoCliente(s, { nome: 'Ana Ligada' })
+  await s.como('vendedor', 'select registrar_venda($1,$2,$3,$4,$5,$6,null,$7)', [...venda([[a, 1]], { id: v }).slice(0, 4), 'texto ignorado', '', id])
+  await s.como('vendedor', ENC, [enc, { produto_id: b, qtd: 1, cliente_id: id }])
+  // Cliente sem telefone: a bolsa pede e grava no cadastro.
+  await s.nega('vendedor', /telefone/, 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[a, 1]], { id: bolsa, fone: '' }), id])
+  await s.como('vendedor', 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[a, 1]], { id: bolsa, cliente: 'ignorado', fone: t }), id])
+  assert.equal((await cli(s, id)).telefone, t)
+  // Com telefone no cadastro, vale o do cadastro.
+  const outra = uuid()
+  await s.como('vendedor', 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[b, 1]], { id: outra, fone: '99 0000-0000' }), id])
+  assert.deepEqual(await s.como('admin', 'select cliente, telefone, cliente_id from bolsas where id = any($1) order by id', [[bolsa, outra]]),
+    [bolsa, outra].sort().map(() => ({ cliente: 'Ana Ligada', telefone: t, cliente_id: id })))
+  // O telefone de outro cliente não passa para este.
+  const semFone = await novoCliente(s, { nome: 'Sem fone' })
+  await s.nega('vendedor', /esse telefone/, 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[a, 1]], { fone: t }), semFone])
+  await s.como('vendedor', CLI, [id, { nome: 'Ana Renomeada', telefone: t }])
+  await s.como('vendedor', FECHA, fecha(bolsa, [[a, 0, 1]], { id: fv }))
+  const vendas = await s.como('admin', 'select id, cliente, cliente_id from vendas where id = any($1)', [[v, fv]])
+  assert.deepEqual(vendas.find(x => x.id === v), { id: v, cliente: 'Ana Ligada', cliente_id: id })
+  assert.deepEqual(vendas.find(x => x.id === fv), { id: fv, cliente: 'Ana Ligada', cliente_id: id })
+  // Editar a encomenda sem trocar o cliente mantém o nome gravado, mesmo com o cliente excluído.
+  await s.como('dono', 'select excluir_cliente($1)', [id])
+  await s.como('vendedor', ENC, [enc, { produto_id: b, qtd: 2, cliente_id: id, cliente: 'ignorado' }])
+  assert.deepEqual((await s.como('admin', 'select cliente, cliente_id, qtd from encomendas where id=$1', [enc]))[0], { cliente: 'Ana Ligada', cliente_id: id, qtd: 2 })
+  await s.nega('vendedor', /Cliente não encontrado/, ENC, [uuid(), { produto_id: b, qtd: 1, cliente_id: id }])
+  await s.nega('vendedor', /Cliente não encontrado/, 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[a, 1]]), id])
+  // A bolsa aberta do cliente excluído ainda fecha, e a venda continua ligada a ele.
+  const fv2 = uuid()
+  await s.como('vendedor', FECHA, fecha(outra, [[b, 0, 1]], { id: fv2 }))
+  assert.deepEqual((await s.como('admin', 'select cliente, cliente_id from vendas where id=$1', [fv2]))[0], { cliente: 'Ana Ligada', cliente_id: id })
+  // Sem cadastro, como no app antigo, o texto continua valendo.
+  const e2 = uuid()
+  await s.como('vendedor', ENC, [e2, { produto_id: b, qtd: 1, cliente: 'Só texto' }])
+  assert.deepEqual((await s.como('admin', 'select cliente, cliente_id from encomendas where id=$1', [e2]))[0], { cliente: 'Só texto', cliente_id: null })
+}))
+
+test('migração: nomes antigos viram clientes', () => sessao(async s => {
+  const k = uuid().slice(0, 8), t1 = fone(), t2 = fone()
+  const venda0 = async (cliente, id = uuid()) => { await s.como('admin', `insert into vendas (id, cliente, pagamento, subtotal, data, usuario_nome) values ($1, $2, 'pix', 10, now(), 'x')`, [id, cliente]); return id }
+  const bolsa0 = async (cliente, telefone, id = uuid()) => { await s.como('admin', `insert into bolsas (id, cliente, telefone, saida, prazo, aberta_por_nome) values ($1, $2, $3, now(), current_date, 'x')`, [id, cliente, telefone]); return id }
+  const enc0 = async (cliente, id = uuid()) => { await s.como('admin', `insert into encomendas (id, nome, qtd, cliente) values ($1, 'x', 1, $2)`, [id, cliente]); return id }
+  const ana = [await venda0(`Ana Paula ${k}`), await venda0(` ana  paula ${k} `), await venda0(`Âna Paula ${k}`)]
+  const encAna = await enc0(`ANA PAULA ${k}`)
+  const [b1, b2, b3] = [await bolsa0(`Bia ${k}`, t1), await bolsa0(`bia ${k}`, `(${t1.slice(0, 2)}) ${t1.slice(3)}`), await bolsa0(`Bia ${k}`, t2)]
+  const vBia = await venda0(`Bia ${k}`), eBia = await enc0(`bia ${k}`)
+  await s.como('admin', 'select privado.criar_clientes()')
+  const ligado = async (tabela, id) => (await s.como('admin', `select cliente_id from ${tabela} where id=$1`, [id]))[0].cliente_id
+  const anaIds = await Promise.all([...ana.map(id => ligado('vendas', id)), ligado('encomendas', encAna)])
+  assert.equal(new Set(anaIds).size, 1); assert.ok(anaIds[0])
+  assert.deepEqual(await cli(s, anaIds[0]), { nome: `Ana Paula ${k}`, telefone: null, cpf: null, email: null, excluido: false })
+  const [c1, c2, c3] = [await ligado('bolsas', b1), await ligado('bolsas', b2), await ligado('bolsas', b3)]
+  assert.equal(c1, c2); assert.notEqual(c1, c3)
+  assert.equal((await cli(s, c3)).telefone, t2)
+  // "Bia" bate com dois clientes: venda e encomenda ficam só com o nome.
+  assert.equal(await ligado('vendas', vBia), null); assert.equal(await ligado('encomendas', eBia), null)
+  assert.equal((await s.como('admin', 'select cliente from vendas where id=$1', [ana[1]]))[0].cliente, ` ana  paula ${k} `)
+  assert.equal((await s.como('admin', `select count(*)::int n from clientes where privado.chave_nome(nome) like '%' || $1`, [k]))[0].n, 3)
+}))
+
+test('backup traz os clientes e o antigo cria clientes a partir dos nomes', () => sessao(async s => {
+  const [a] = await pecas(s), id = await novoCliente(s, { nome: 'No backup', telefone: fone(), cpf: cpf(), email: 'x@y.com' }), v = uuid()
+  await s.como('vendedor', 'select registrar_venda($1,$2,$3,$4,$5,$6,null,$7)', [...venda([[a, 1]], { id: v }).slice(0, 6), id])
+  const excl = await novoCliente(s, { nome: 'Excluído no backup' })
+  await s.como('dono', 'select excluir_cliente($1)', [excl])
+  const b = (await s.como('dono', 'select baixar_backup() b'))[0].b
+  assert.equal(b.versao, 4); assert.ok(b.clientes.some(c => c.id === id) && b.clientes.some(c => c.id === excl && c.excluido))
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  await limpar()
+  await s.como('dono', 'select restaurar_backup($1)', [b])
+  assert.deepEqual(await cli(s, excl), { nome: 'Excluído no backup', telefone: null, cpf: null, email: null, excluido: true })
+  assert.equal((await s.como('admin', 'select cliente_id from vendas where id=$1', [v]))[0].cliente_id, id)
+  await s.nega('dono', /estoque vazio/, 'select restaurar_backup($1)', [b])
+  await limpar()
+  const { clientes, ...v3 } = { ...b, versao: 3 }
+  v3.vendas = v3.vendas.map(({ cliente_id, ...x }) => x)
+  await s.como('dono', 'select restaurar_backup($1)', [v3])
+  const [x] = await s.como('admin', 'select v.cliente, c.nome from vendas v join clientes c on c.id = v.cliente_id where v.id=$1', [v])
+  assert.deepEqual(x, { cliente: 'No backup', nome: 'No backup' })
+}))

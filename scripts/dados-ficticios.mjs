@@ -23,19 +23,23 @@ export async function carregarDados(sb, senha) {
   const mover = (p, tipo, qtd, valor, motivo) => rpc('registrar_movimento', { p_chave: uuid(), p_produto: p.id, p_tipo: tipo, p_qtd: qtd, p_valor: valor, p_motivo: motivo, p_data: null })
   for (const [i, qtd] of [[2, 1], [5, 0], [12, 2], [19, 0], [26, 1]]) await mover(ps[i], 'ajuste', qtd, 0, 'Contagem fictícia')
   await mover(ps[0], 'entrada', 5, 49, 'NF 0001')
-  const encomendar = (i, status, cliente) => rpc('salvar_encomenda', { p_id: uuid(), p_dados: { produto_id: ps[i].id, qtd: 4, cliente, obs: '', status } })
-  await encomendar(2, 'apedir', 'Cliente fictício')
-  await encomendar(19, 'pedido', '')
+  // Clientes fictícios: um sem telefone, que ganha o número ao abrir a bolsa.
+  const CLIENTES = [['Maria Fictícia', '(11) 90000-0001', 'maria@exemplo.com'], ['Joana Fictícia', '(11) 90000-0002', ''], ['Paula Fictícia', '', '']]
+  const cl = []
+  for (const [nome, telefone, email] of CLIENTES) cl.push(await rpc('salvar_cliente', { p_id: uuid(), p_dados: { nome, telefone, email } }))
+  const encomendar = (i, status, cliente_id) => rpc('salvar_encomenda', { p_id: uuid(), p_dados: { produto_id: ps[i].id, qtd: 4, cliente_id, obs: '', status } })
+  await encomendar(2, 'apedir', cl[0])
+  await encomendar(19, 'pedido', null)
 
   await entrar('vendedor')
   const PAG = ['pix', 'credito', 'dinheiro', 'debito']
   for (let i = 0; i < 12; i++) {
     const p = ps[[0, 1, 3, 8, 9, 10, 16, 17, 24, 25, 27, 4][i]]
-    await rpc('registrar_venda', { p_id: uuid(), p_itens: [{ produto_id: p.id, qtd: 1 + i % 2, preco: p.preco }], p_pagamento: PAG[i % 4], p_desconto: i % 3 ? 0 : 5, p_cliente: i % 2 ? 'Cliente fictício' : '', p_motivo: '', p_data: i ? dia(i * 2) : null })
+    await rpc('registrar_venda', { p_id: uuid(), p_itens: [{ produto_id: p.id, qtd: 1 + i % 2, preco: p.preco }], p_pagamento: PAG[i % 4], p_desconto: i % 3 ? 0 : 5, p_cliente: '', p_cliente_id: i % 2 ? cl[i % 3] : null, p_motivo: '', p_data: i ? dia(i * 2) : null })
   }
   await mover(ps[0], 'devolucao', 1, ps[0].preco, 'Troca fictícia')
-  const emprestar = (i, cliente, saida, prazo) => rpc('abrir_bolsa', { p_id: uuid(), p_itens: [{ produto_id: ps[i].id, qtd: 1 }, { produto_id: ps[i + 1].id, qtd: 2 }], p_cliente: cliente, p_telefone: '(11) 90000-0000', p_saida: dia(saida), p_prazo: dia(prazo).slice(0, 10) })
-  await emprestar(8, 'Cliente no prazo', 1, -2)
-  await emprestar(16, 'Cliente atrasada', 7, 4)
+  const emprestar = (i, cliente, saida, prazo) => rpc('abrir_bolsa', { p_id: uuid(), p_itens: [{ produto_id: ps[i].id, qtd: 1 }, { produto_id: ps[i + 1].id, qtd: 2 }], p_cliente: '', p_telefone: '(11) 90000-0003', p_cliente_id: cliente, p_saida: dia(saida), p_prazo: dia(prazo).slice(0, 10) })
+  await emprestar(8, cl[1], 1, -2)
+  await emprestar(16, cl[2], 7, 4)
   await sb.auth.signOut()
 }
