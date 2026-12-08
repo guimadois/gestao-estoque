@@ -16,6 +16,18 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 
 - Testes das regras: rodam no GitHub a cada envio (`tests/`), em um banco temporário.
 
+## Como uma mudança chega à loja
+
+1. Cada issue vira uma branch a partir de `develop`, e o PR é aberto para `develop`.
+2. Se o PR traz migration, aplique-a no banco de teste antes de testar.
+3. Com o PR em `develop`, o preview da Vercel (banco de teste) é onde a equipe da loja testa.
+4. Depois que a equipe aprova, abre-se um PR de `develop` para `main`. O merge em `main` publica o site
+   da loja.
+5. Antes desse merge, baixe um backup em Ajustes > Backup e aplique no banco da loja as migrations novas.
+   O merge vem logo depois, porque o site novo e o banco novo dependem um do outro.
+
+Nada vai para `main` sem ter passado por `develop` e pelo ambiente de testes.
+
 ## Ambiente de testes local
 
 Precisa do Docker. Os dados são fictícios e o banco da loja não é usado.
