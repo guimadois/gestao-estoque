@@ -112,7 +112,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     let t: ReturnType<typeof setTimeout>
     const depois = () => { clearTimeout(t); t = setTimeout(recarregar, 400) }
     const canal = sb.channel('estoque')
-    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades', 'clientes']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
+    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades', 'clientes', 'recebimentos']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
     canal.subscribe()
     const voltar = () => { if (!document.hidden) depois() }
     document.addEventListener('visibilitychange', voltar)

@@ -26,11 +26,12 @@ export function Relatorios() {
     {r && !erro && <>
       <dl className="contas"><div><dt>Vendas, menos devoluções</dt><dd>{brl(r.faturamento)}</dd></div>
         {dono && <><div><dt>Custo das peças</dt><dd>{brl(r.custo || 0)}</dd></div><div className="destaque"><dt>Lucro bruto</dt><dd>{brl(r.lucro || 0)}</dd></div></>}
+        {r.a_receber !== null && <div><dt>A receber das vendas do período</dt><dd>{brl(r.a_receber)}</dd></div>}
         <div><dt>Peças vendidas</dt><dd>{r.vendidas}</dd></div><div><dt>Devolvidas</dt><dd>{r.devolvidas}</dd></div><div><dt>Descontos dados</dt><dd>{brl(r.descontos)}</dd></div></dl>
       {dono && <p className="dica">O lucro bruto não desconta aluguel, impostos nem taxas de cartão.</p>}
       {!r.vendidas && !r.devolvidas ? <Vazio>Nenhuma venda neste período.</Vazio> : <div className="quadros">
         {tabela('Mais vendidos', r.modelos, '')}{tabela('Por marca', r.marcas, 'Sem marca')}{tabela('Por pessoa', r.vendedores, '')}
-        <section><h2>Pagamento, antes de devoluções</h2><table className="tab"><tbody>{r.pagamentos.map(x => <tr key={x.nome}><th scope="row">{PAGAMENTOS[x.nome] || x.nome}</th><td>{brl(x.valor)}</td></tr>)}</tbody></table></section></div>}
+        {r.pagamentos.length > 0 && <section><h2>Pagamento, antes de devoluções</h2><table className="tab"><tbody>{r.pagamentos.map(x => <tr key={x.nome}><th scope="row">{x.nome === 'areceber' ? 'A receber' : PAGAMENTOS[x.nome] || x.nome}</th><td>{brl(x.valor)}</td></tr>)}</tbody></table></section>}</div>}
     </>}
   </>
 }

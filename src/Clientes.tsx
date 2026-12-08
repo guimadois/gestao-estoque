@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { brl, casaCliente, cpfFormatado, dataCurta, diaCurto, PAGAMENTOS, porNomeCliente, rotulo, rpc, sb, type Cliente } from './lib'
+import { brl, casaCliente, cpfFormatado, dataCurta, diaCurto, PAGAMENTOS, porNomeCliente, rotulo, rpc, sb, SITUACOES, type Cliente, type Situacao } from './lib'
 import { Campo, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const ST_ENC = { apedir: 'A pedir', pedido: 'Pedido feito', recebido: 'Recebida' }
-type VendaCliente = { id: string; data: string; total: number; pagamento: string; estornada_em: string | null; bolsa_id: string | null }
+type VendaCliente = { id: string; data: string; total: number; pagamento: string | null; estornada_em: string | null; bolsa_id: string | null; situacao?: Situacao }
 
 export function Clientes() {
   const { clientes } = useApp()
@@ -31,7 +31,13 @@ function Ficha({ cliente: c, fechar, editar }: { cliente: Cliente; fechar: () =>
   useEffect(() => {
     let vivo = true
     sb.from('vendas').select('id,data,total,pagamento,estornada_em,bolsa_id').eq('cliente_id', c.id).order('data', { ascending: false })
-      .then(({ data, error }) => { if (!vivo) return; setErro(!!error); if (!error) setVendas(data as VendaCliente[]) })
+      .then(async ({ data, error }) => {
+        const s = data?.length ? await sb.rpc('situacao_vendas', { p_ids: data.map(v => v.id) }) : null
+        if (!vivo) return
+        setErro(!!error || !!s?.error); if (error || s?.error) return
+        const sit = new Map((s?.data as { id: string; situacao: Situacao }[] | undefined)?.map(x => [x.id, x.situacao]))
+        setVendas((data as VendaCliente[]).map(v => ({ ...v, situacao: sit.get(v.id) })))
+      })
     return () => { vivo = false }
   }, [c.id, versao])
   const encs = encomendas.filter(e => e.cliente_id === c.id).sort((a, b) => b.criada_em.localeCompare(a.criada_em))
@@ -49,7 +55,7 @@ function Ficha({ cliente: c, fechar, editar }: { cliente: Cliente; fechar: () =>
     <h3>Compras</h3>
     {erro ? <p className="erro">Não foi possível carregar as compras.</p> : !vendas ? <p>Carregando…</p> : !vendas.length ? <p className="dica">Nenhuma compra.</p>
       : <ul className="linhas">{vendas.map(v => <li key={v.id} className={v.estornada_em ? 'riscado' : undefined}>
-        <div className="quem"><strong>{dataCurta(v.data)}</strong><small>{PAGAMENTOS[v.pagamento]}{v.bolsa_id && ', da bolsa de condicional'}{v.estornada_em && '. Estornada'}</small></div>
+        <div className="quem"><strong>{dataCurta(v.data)}</strong><small>{[v.situacao && SITUACOES[v.situacao], v.pagamento && PAGAMENTOS[v.pagamento], v.bolsa_id && 'da bolsa de condicional'].filter(Boolean).join(', ')}</small></div>
         <div className="dado"><strong>{brl(v.total)}</strong></div></li>)}</ul>}
     <h3>Encomendas</h3>
     {!encs.length ? <p className="dica">Nenhuma encomenda.</p> : <ul className="linhas">{encs.map(e => <li key={e.id}>
