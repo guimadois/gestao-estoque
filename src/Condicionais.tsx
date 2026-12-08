@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { brl, casa, dataCurta, dataIso, diaCurto, diaSP, diasDeAtraso, hoje, inteiro, PAGAMENTOS, paraCampo, pendente, rotulo, rpc, valor, type Bolsa, type Cliente } from './lib'
+import { brl, casa, dataCurta, dataIso, diaCurto, diaSP, diasDeAtraso, hoje, inteiro, paraCampo, pendente, rotulo, rpc, valor, type Bolsa, type Cliente } from './lib'
 import { EscolheCliente } from './Clientes'
+import { argsPagamento, ESCOLHA, EscolhePagamento } from './Pagamento'
 import { Campo, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const PRAZO_PADRAO = 3
@@ -75,7 +76,7 @@ function Fechar({ bolsa, nome, fechar }: { bolsa: Bolsa; nome: (id: string) => s
   const { recarregar, avisar } = useApp()
   const id = useRef(crypto.randomUUID())
   const [itens, setItens] = useState(() => bolsa.itens.filter(i => pendente(i) > 0).map(i => ({ ...i, resta: pendente(i), d: '0', v: '0', p: paraCampo(i.preco) })))
-  const [pag, setPag] = useState('pix'), [desc, setDesc] = useState('')
+  const [pag, setPag] = useState(ESCOLHA), [desc, setDesc] = useState('')
   const muda = (iid: string, x: object) => setItens(itens.map(i => i.id === iid ? { ...i, ...x } : i))
   const sub = itens.reduce((a, i) => a + (inteiro(i.v) || 0) * (valor(i.p) || 0), 0), vende = itens.some(i => inteiro(i.v) > 0)
   const total = sub - (valor(desc) || 0)
@@ -89,7 +90,9 @@ function Fechar({ bolsa, nome, fechar }: { bolsa: Bolsa; nome: (id: string) => s
     }
     if (!itens.some(i => inteiro(i.d) + inteiro(i.v) > 0)) parar('Informe o que foi devolvido ou vendido.')
     if (vende && (Number.isNaN(valor(desc)) || total < 0)) parar('O desconto não pode passar do total da venda.')
-    await rpc('fechar_bolsa', { p_id: id.current, p_bolsa: bolsa.id, p_itens: itens.map(i => ({ produto_id: i.produto_id, devolvida: inteiro(i.d), vendida: inteiro(i.v), preco: valor(i.p) })), p_pagamento: vende ? pag : null, p_desconto: vende ? valor(desc) : 0 })
+    const como = vende ? argsPagamento(pag, total) : { p_pagamento: null, p_recebido: null }
+    if (typeof como === 'string') parar(como)
+    await rpc('fechar_bolsa', { p_id: id.current, p_bolsa: bolsa.id, p_itens: itens.map(i => ({ produto_id: i.produto_id, devolvida: inteiro(i.d), vendida: inteiro(i.v), preco: valor(i.p) })), ...como as object, p_desconto: vende ? valor(desc) : 0 })
     avisar(ficam > 0 ? 'Registrado. A bolsa continua aberta' : 'Bolsa fechada'); fechar(); recarregar()
   }
   return <Janela titulo={`Fechar bolsa de ${bolsa.cliente}`} botao="Registrar" fechar={fechar} salvar={salvar}
@@ -99,7 +102,7 @@ function Fechar({ bolsa, nome, fechar }: { bolsa: Bolsa; nome: (id: string) => s
       <Campo label="Vendidas"><input className="curto" inputMode="numeric" value={i.v} onChange={e => muda(i.id, { v: e.target.value })} /></Campo>
       {inteiro(i.v) > 0 && <Campo label="Preço (R$)"><input className="medio" inputMode="decimal" value={i.p} onChange={e => muda(i.id, { p: e.target.value })} /></Campo>}</li>)}</ul>
     {vende && <><div className="campos">
-      <Campo label="Pagamento"><select value={pag} onChange={e => setPag(e.target.value)}>{Object.entries(PAGAMENTOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
+      <EscolhePagamento valor={pag} mudar={setPag} />
       <Campo label="Desconto (R$)"><input inputMode="decimal" value={desc} placeholder="0,00" onChange={e => setDesc(e.target.value)} /></Campo></div>
       <p className="total"><span>Total</span><strong>{brl(total)}</strong></p></>}
     <p className="dica">{ficam > 0 ? `${plural(ficam, 'peça continua', 'peças continuam')} com a cliente.` : 'Todas as peças foram resolvidas. A bolsa será fechada.'}</p>

@@ -26,6 +26,10 @@ const ESTRAGOS = [
   ['telefone repetido passa', 'privado.conferir_contato', 'privado.chave_fone(telefone) = privado.chave_fone(p_fone)', 'false', /not ok .*CPF e e-mail conferidos/],
   ['editar encomenda troca o nome gravado', 'public.salvar_encomenda', 'when v_antes.cliente_id = v_cli_id then v_antes.cliente', 'when false then null', /not ok .*nome do momento/],
   ['migração junta telefones diferentes', 'privado.criar_clientes', "privado.chave_fone(telefone),\n", "'x',\n", /not ok .*nomes antigos viram clientes/],
+  ['recebe acima do que falta', 'public.receber_venda', 'if v_valor > v_falta then', 'if false then', /not ok .*acima do que falta/],
+  ['venda cancelada recebe', 'public.receber_venda', 'if v.estornada_em is not null then', 'if false then', /not ok .*venda cancelada devolve/],
+  ['vendedor desfaz recebimento', 'public.desfazer_recebimento', `perform privado.exigir('dono');`, 'null;', /not ok .*só dono e admin desfazem/],
+  ['reenvio recebe de novo', 'public.receber_venda', 'if v_outra = p_venda then return p_id; end if;', '', /not ok .*reenviar não recebe/],
 ]
 const c = new pg.Client({ connectionString: url })
 await c.connect()

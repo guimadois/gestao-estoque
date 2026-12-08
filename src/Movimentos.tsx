@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { baixarCsv, brl, dataHora, dataIso, diasAtras, diaSP, hoje, inteiro, msgErro, paraCampo, PAGAMENTOS, rpc, sb, valor, type Movimento } from './lib'
+import { baixarCsv, brl, dataHora, dataIso, diasAtras, diaSP, hoje, inteiro, msgErro, paraCampo, PAGAMENTOS, rpc, sb, SITUACOES, valor, type Movimento, type Recebimento, type Situacao, type VendaPagamento } from './lib'
 import { Campo, EscolhePeca, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import type { Aba } from './Menu'
+import { JanelaPagamento, SeloSituacao } from './Pagamento'
 
 const TIPOS: Record<string, string> = { entrada: 'Entrada', saida: 'Venda', devolucao: 'Devolução', ajuste: 'Ajuste', estorno: 'Estorno', condicional: 'Condicional', retorno: 'Retorno' }
 const DA_BOLSA = ['condicional', 'retorno']
 const POR_VEZ = 50
-type Venda = { id: string; cliente: string; pagamento: string }
 /** O sentido vem do sinal da quantidade: ajustes e estornos caem em Entradas ou Saídas conforme o caso. */
 const VISTAS = {
   entradas: { titulo: 'Entradas', sentido: 'entrada', tipos: ['entrada', 'devolucao', 'retorno', 'ajuste', 'estorno'], arquivo: 'entradas' },
@@ -19,7 +19,7 @@ type Resumo = { entraram: number; sairam: number; linhas: number }
 type Linha = {
   id: number; data: string; tipo: string; delta: number; saldo: number; sku: string; peca: string; modelo: string; marca: string
   preco: number | null; desconto: number | null; valor: number | null; pagamento: string; cliente: string; motivo: string
-  pessoa: string; estornado: boolean; custo: number | null; custo_total: number | null
+  pessoa: string; estornado: boolean; custo: number | null; custo_total: number | null; situacao: Situacao | ''; falta: number | null
 }
 const sinal = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n)
 
@@ -28,14 +28,15 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
   const v = VISTAS[vista]
   const [tipos, setTipos] = useState<string[]>([]), [q, setQ] = useState(''), [ate, setAte] = useState(POR_VEZ)
   const [de, setDe] = useState(diasAtras(29)), [fim, setFim] = useState(hoje()), [sem, setSem] = useState(false)
-  const [lista, setLista] = useState<Movimento[] | null>(null), [vendas, setVendas] = useState<Record<string, Venda>>({})
+  const [lista, setLista] = useState<Movimento[] | null>(null), [vendas, setVendas] = useState<Record<string, VendaPagamento>>({})
   const [resumo, setResumo] = useState<Resumo | null>(null), [exportando, setExportando] = useState(false)
   const [mais, setMais] = useState(false), [erro, setErro] = useState(false), [vez, setVez] = useState(0)
   const [novo, setNovo] = useState(false), [estorno, setEstorno] = useState<Movimento | null>(null)
+  const [aReceber, setAReceber] = useState(false), [pagando, setPagando] = useState('')
   // Os tipos marcados em outra parte do histórico que não cabem nesta ficam de fora.
   const ativos = tipos.filter(t => (v.tipos as readonly string[]).includes(t))
   const datasErradas = !!de && !!fim && de > fim
-  const filtro = { p_de: de || null, p_ate: fim || null, p_sentido: v.sentido, p_tipos: ativos.length ? ativos : null, p_q: q.trim() || null, p_sem_estornos: sem }
+  const filtro = { p_de: de || null, p_ate: fim || null, p_sentido: v.sentido, p_tipos: ativos.length ? ativos : null, p_q: q.trim() || null, p_sem_estornos: sem, p_a_receber: vende && v.sentido !== 'entrada' && aReceber }
   const chave = JSON.stringify(filtro)
   const mudar = <T,>(set: (x: T) => void) => (x: T) => { set(x); setAte(POR_VEZ) }
   useEffect(() => {
@@ -48,10 +49,17 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
       const data = r.data as Movimento[]
       setMais(data.length > ate); setLista(data.slice(0, ate)); setResumo(s.data as Resumo)
       const ids = [...new Set(data.map(m => m.venda_id).filter(Boolean))]
-      const achadas: Record<string, Venda> = {}
+      const achadas: Record<string, VendaPagamento> = {}
       for (let i = 0; vende && i < ids.length; i += 100) {
-        const r = await sb.from('vendas').select('id,cliente,pagamento').in('id', ids.slice(i, i + 100))
-        r.data?.forEach(v => { achadas[v.id] = v })
+        const lote = ids.slice(i, i + 100)
+        const [a, b, c] = await Promise.all([sb.from('vendas').select('id,cliente').in('id', lote), sb.rpc('situacao_vendas', { p_ids: lote }),
+          sb.from('recebimentos').select('*').in('venda_id', lote).order('data').order('criado_em')])
+        if (!vivo) return
+        if (a.error || b.error || c.error) return setErro(true)
+        const clientes = new Map(a.data.map(x => [x.id, x.cliente]))
+        ;(b.data as Omit<VendaPagamento, 'cliente' | 'recebimentos'>[]).forEach(s => {
+          achadas[s.id] = { ...s, cliente: clientes.get(s.id) || '', recebimentos: (c.data as Recebimento[]).filter(r => r.venda_id === s.id) }
+        })
       }
       if (vivo) setVendas(achadas)
     }, 200)
@@ -69,11 +77,12 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
         if (pag.length < 1000) break
         antes = pag[pag.length - 1].id
       }
-      const cab = ['Data', 'Tipo', 'Sentido', 'SKU', 'Peça', 'Modelo', 'Marca', 'Quantidade', 'Saldo depois', 'Preço unitário', 'Desconto', 'Valor', 'Pagamento', 'Cliente', 'Motivo', 'Pessoa', 'Estornado', ...(dono ? ['Custo unitário', 'Custo total'] : [])]
+      const cab = ['Data', 'Tipo', 'Sentido', 'SKU', 'Peça', 'Modelo', 'Marca', 'Quantidade', 'Saldo depois', 'Preço unitário', 'Desconto', 'Valor', 'Pagamento', 'Cliente', 'Motivo', 'Pessoa', 'Estornado', 'Situação', 'Falta receber', ...(dono ? ['Custo unitário', 'Custo total'] : [])]
       const desde = de || (linhas.length ? diaSP(new Date(linhas[linhas.length - 1].data)) : hoje())
       baixarCsv(`${v.arquivo}-${desde}_a_${fim || hoje()}.csv`, cab, linhas.map(l => [
         dataHora(l.data).replace(',', ''), TIPOS[l.tipo], l.delta > 0 ? 'Entrada' : 'Saída', l.sku, l.peca, l.modelo, l.marca, l.delta, l.saldo,
-        l.preco, l.desconto, l.valor, PAGAMENTOS[l.pagamento] || l.pagamento, l.cliente, l.motivo, l.pessoa, l.estornado ? 'Sim' : 'Não',
+        l.preco, l.desconto, l.valor, l.pagamento.split(',').map(x => PAGAMENTOS[x] || x).join(' + '), l.cliente, l.motivo, l.pessoa, l.estornado ? 'Sim' : 'Não',
+        l.situacao ? SITUACOES[l.situacao] : '', l.falta,
         ...(dono ? [l.custo, l.custo_total] : [])]))
     } catch (e) { avisar(msgErro(e)) } finally { setExportando(false) }
   }
@@ -90,7 +99,9 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
       <Campo label="Até"><input type="date" max={hoje()} value={fim} onChange={e => mudar(setFim)(e.target.value)} /></Campo>
       <input type="search" aria-label="Buscar peça" placeholder="Buscar peça ou SKU" value={q} onChange={e => mudar(setQ)(e.target.value)} /></div>
     <div className="filtros"><fieldset><legend>Tipo</legend><div className="chips tipos">{v.tipos.map(t => <label key={t}><input type="checkbox" checked={ativos.includes(t)} onChange={() => tocar(t)} /><span>{TIPOS[t]}</span></label>)}</div></fieldset>
-      <label className="check"><input type="checkbox" checked={sem} onChange={e => mudar(setSem)(e.target.checked)} /> Ocultar estornos</label></div>
+      <label className="check"><input type="checkbox" checked={sem} onChange={e => mudar(setSem)(e.target.checked)} /> Ocultar estornos</label>
+      {/* Dívida antiga não pode sumir atrás do período: ligar o filtro mostra tudo. */}
+      {vende && v.sentido !== 'entrada' && <label className="check"><input type="checkbox" checked={aReceber} onChange={e => { mudar(setAReceber)(e.target.checked); if (e.target.checked) { setDe(''); setFim('') } }} /> A receber</label>}</div>
     {datasErradas ? <div className="faixa" role="alert">A data inicial precisa vir antes da final.</div>
       : erro ? <div className="faixa" role="alert">Não foi possível carregar o histórico. <button onClick={() => setVez(v => v + 1)}>Tentar de novo</button></div>
       : !lista || !resumo ? <p>Carregando…</p> : <>
@@ -100,15 +111,23 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
         {!v.sentido && <div><dt>Saldo do período</dt><dd>{sinal(resumo.entraram - resumo.sairam)}</dd></div>}
         <div><dt>Movimentos</dt><dd>{resumo.linhas}</dd></div></dl>
       {!lista.length ? <Vazio>Nenhum movimento aqui.</Vazio>
-      : <ul className="linhas">{lista.map(m => { const v = m.venda_id ? vendas[m.venda_id] : undefined
+      : <ul className="linhas">{lista.map((m, i) => { const v = m.venda_id ? vendas[m.venda_id] : undefined
+        const venda = m.tipo === 'saida' ? v : undefined
+        // Venda com várias peças ocupa várias linhas: o que falta e o botão aparecem só na primeira.
+        const primeira = !!venda && lista.findIndex(x => x.tipo === 'saida' && x.venda_id === m.venda_id) === i
+        const recebidos = v?.recebimentos.filter(r => !r.desfeito).map(r => `${brl(r.valor)} ${PAGAMENTOS[r.forma]}`).join(' + ')
         return <li key={m.id} className={m.estornado ? 'riscado' : ''}><div className="sentido"><span className={'selo t-' + m.tipo}>{TIPOS[m.tipo]}</span>
-            {vista === 'movimentos' && <small className={m.delta > 0 ? 's-entrada' : 's-saida'}>{m.delta > 0 ? 'Entrada' : 'Saída'}</small>}</div>
-          <div className="quem"><strong>{m.produto_nome}</strong><small>{dataHora(m.data)}, por {m.usuario_nome}{v && `, ${PAGAMENTOS[v.pagamento]}${v.cliente ? `, para ${v.cliente}` : ''}`}{m.motivo && `. ${m.motivo}`}{m.estornado && '. Estornado'}</small></div>
+            {vista === 'movimentos' && <small className={m.delta > 0 ? 's-entrada' : 's-saida'}>{m.delta > 0 ? 'Entrada' : 'Saída'}</small>}
+            {venda && <SeloSituacao situacao={venda.situacao} />}</div>
+          <div className="quem"><strong>{m.produto_nome}</strong><small>{dataHora(m.data)}, por {m.usuario_nome}{v?.cliente && `, para ${v.cliente}`}{recebidos && `. Recebido: ${recebidos}`}{m.motivo && `. ${m.motivo}`}{m.estornado && '. Estornado'}</small></div>
           <div className="dado"><strong>{sinal(m.delta)}</strong><small>saldo {m.saldo}</small></div>
-          <div className="dado">{(m.tipo === 'saida' || m.tipo === 'devolucao') && <strong>{brl(Math.abs(m.delta) * m.preco - m.desconto)}</strong>}</div>
-          <div className="acoes">{dono && m.tipo !== 'estorno' && !DA_BOLSA.includes(m.tipo) && !m.estornado && <button className="leve" onClick={() => setEstorno(m)}>Estornar</button>}</div></li> })}</ul>}
+          <div className="dado">{(m.tipo === 'saida' || m.tipo === 'devolucao') && <strong>{brl(Math.abs(m.delta) * m.preco - m.desconto)}</strong>}
+            {primeira && venda.falta > 0 && <small className="falta">falta {brl(venda.falta)}</small>}</div>
+          <div className="acoes">{primeira && (venda.falta > 0 || venda.recebimentos.length > 0) && <button className={venda.falta > 0 ? 'forte' : 'leve'} onClick={() => setPagando(venda.id)}>{venda.falta > 0 ? 'Receber' : 'Recebimentos'}</button>}
+            {dono && m.tipo !== 'estorno' && !DA_BOLSA.includes(m.tipo) && !m.estornado && <button className="leve" onClick={() => setEstorno(m)}>Estornar</button>}</div></li> })}</ul>}
     </>}
     {mais && !datasErradas && !erro && <button onClick={() => setAte(a => a + POR_VEZ)}>Ver mais</button>}
+    {vendas[pagando] && <JanelaPagamento venda={vendas[pagando]} fechar={() => setPagando('')} />}
     {novo && <MovimentoForm tipo={dono ? 'entrada' : 'devolucao'} fechar={() => setNovo(false)} />}
     {estorno && <Janela titulo="Estornar" botao="Estornar" perigo fechar={() => setEstorno(null)} salvar={async () => { await rpc('estornar', { p_mov: estorno.id, p_motivo: '' }); avisar('Estornado'); setEstorno(null); recarregar() }}>
       <p>{estorno.tipo === 'saida' ? 'A venda inteira será desfeita, com todas as peças. Elas voltam ao estoque.' : `O movimento de ${estorno.produto_nome} será desfeito e o saldo será corrigido.`} O registro continua no histórico.</p>

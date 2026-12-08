@@ -27,15 +27,22 @@ export type Movimento = {
   preco: number; desconto: number; motivo: string; data: string; usuario_nome: string
   venda_id: string | null; estornado: boolean
 }
+export type Recebimento = {
+  id: string; venda_id: string; valor: number; forma: string; data: string; usuario_nome: string
+  desfeito: boolean; desfeito_por_nome: string | null
+}
+export type Situacao = 'pago' | 'parcial' | 'pendente' | 'cancelada'
+export type VendaPagamento = { id: string; cliente: string; total: number; recebido: number; falta: number; situacao: Situacao; recebimentos: Recebimento[] }
 export type LinhaRel = { nome: string; pecas: number; valor: number; lucro: number | null }
 export type Relatorio = {
   faturamento: number; pecas: number; vendidas: number; devolvidas: number; descontos: number
-  custo: number | null; lucro: number | null
+  custo: number | null; lucro: number | null; a_receber: number | null
   modelos: LinhaRel[]; marcas: LinhaRel[]; pagamentos: { nome: string; valor: number }[]
   vendedores: LinhaRel[]; por_produto: Record<string, number>
 }
 
 export const PAGAMENTOS: Record<string, string> = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', outro: 'Outro' }
+export const SITUACOES: Record<Situacao, string> = { pago: 'Pago', parcial: 'Parcial', pendente: 'Pendente', cancelada: 'Cancelada' }
 export const PAPEIS: Record<Papel, string> = { admin: 'Admin', dono: 'Dono', vendedor: 'Vendedor', leitor: 'Só leitura' }
 
 export const brl = (n: number) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

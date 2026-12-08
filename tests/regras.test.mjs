@@ -73,7 +73,7 @@ test('conta nova entra bloqueada e sem ver nada', () => sessao(async s => {
 }))
 
 test('sem login não lê tabelas nem chama funções', () => sessao(async s => {
-  for (const t of ['produtos', 'produto_custos', 'vendas', 'encomendas', 'movimentos', 'movimento_custos', 'perfis', 'clientes']) await s.nega('anonimo', '42501', `select * from ${t}`)
+  for (const t of ['produtos', 'produto_custos', 'vendas', 'encomendas', 'movimentos', 'movimento_custos', 'perfis', 'clientes', 'recebimentos']) await s.nega('anonimo', '42501', `select * from ${t}`)
   await s.nega('anonimo', '42501', 'select baixar_backup()')
   await s.nega('anonimo', '42501', VENDA, venda([[uuid(), 1]]))
 }))
@@ -289,7 +289,7 @@ test('backup restaura igual e só em estoque vazio', () => sessao(async s => {
   const ler = async () => { const { gerado, ...x } = (await s.como('dono', 'select baixar_backup() b'))[0].b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const bruto = (await s.como('dono', 'select baixar_backup() b'))[0].b, antes = await ler()
   await s.nega('dono', /estoque vazio/, 'select restaurar_backup($1)', [bruto])
-  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
+  for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'recebimentos', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`)
   await s.nega('dono', /backup válido/, 'select restaurar_backup($1)', [{ app: 'outro' }])
   await s.como('dono', 'select restaurar_backup($1)', [bruto])
   assert.deepEqual(await ler(), antes)
@@ -465,14 +465,14 @@ test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(asyn
   const bruto = async () => (await s.como('dono', 'select baixar_backup() b'))[0].b
   const ler = b => { const { gerado, ...x } = b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const b = await bruto()
-  assert.equal(b.versao, 4); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
-  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  assert.equal(b.versao, 5); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'recebimentos', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
   await limpar()
   await s.como('dono', 'select restaurar_backup($1)', [b])
   assert.deepEqual(ler(await bruto()), ler(b))
   await s.como('vendedor', FECHA, fecha(id, [[a, 1, 0]]))
   await limpar()
-  const { bolsas, bolsa_itens, grades, clientes, ...v1 } = { ...b, versao: 1 }
+  const { bolsas, bolsa_itens, grades, clientes, recebimentos, ...v1 } = { ...b, versao: 1 }
   v1.produtos = v1.produtos.map(({ em_condicional, ...p }) => p)
   v1.vendas = v1.vendas.map(({ bolsa_id, cliente_id, ...x }) => x)
   v1.encomendas = v1.encomendas.map(({ cliente_id, ...x }) => x)
@@ -808,17 +808,182 @@ test('backup traz os clientes e o antigo cria clientes a partir dos nomes', () =
   const excl = await novoCliente(s, { nome: 'Excluído no backup' })
   await s.como('dono', 'select excluir_cliente($1)', [excl])
   const b = (await s.como('dono', 'select baixar_backup() b'))[0].b
-  assert.equal(b.versao, 4); assert.ok(b.clientes.some(c => c.id === id) && b.clientes.some(c => c.id === excl && c.excluido))
-  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  assert.equal(b.versao, 5); assert.ok(b.clientes.some(c => c.id === id) && b.clientes.some(c => c.id === excl && c.excluido))
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'recebimentos', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
   await limpar()
   await s.como('dono', 'select restaurar_backup($1)', [b])
   assert.deepEqual(await cli(s, excl), { nome: 'Excluído no backup', telefone: null, cpf: null, email: null, excluido: true })
   assert.equal((await s.como('admin', 'select cliente_id from vendas where id=$1', [v]))[0].cliente_id, id)
   await s.nega('dono', /estoque vazio/, 'select restaurar_backup($1)', [b])
   await limpar()
-  const { clientes, ...v3 } = { ...b, versao: 3 }
+  const { clientes, recebimentos, ...v3 } = { ...b, versao: 3 }
   v3.vendas = v3.vendas.map(({ cliente_id, ...x }) => x)
   await s.como('dono', 'select restaurar_backup($1)', [v3])
   const [x] = await s.como('admin', 'select v.cliente, c.nome from vendas v join clientes c on c.id = v.cliente_id where v.id=$1', [v])
   assert.deepEqual(x, { cliente: 'No backup', nome: 'No backup' })
 }))
+
+// ---------- Pagamento da venda ----------
+const VENDA_PAG = 'select registrar_venda($1,$2,$3,0,\'\',\'\',null,null,$4)'
+/** Venda de uma peça a R$ 200. recebido: null paga tudo, 0 fica a receber. */
+async function vender200(s, produto, recebido = 0, forma = recebido === 0 ? null : 'pix') {
+  const id = uuid()
+  await s.como('vendedor', VENDA_PAG, [id, JSON.stringify([{ produto_id: produto, qtd: 1, preco: 200 }]), forma, recebido])
+  return id
+}
+const RECEBE = 'select receber_venda($1,$2,$3,$4,null)'
+const situacao = async (s, id, quem = 'vendedor') => (await s.como(quem, 'select situacao, recebido::float, falta::float from situacao_vendas($1)', [[id]]))[0]
+const recebimentos = (s, id) => s.como('admin', 'select id, valor::float, forma, desfeito from recebimentos where venda_id=$1 order by criado_em, valor', [id])
+const aReceber = async (s, sku) => (await s.como('vendedor', `select venda_id from historico(null, null, null, null, $1, false, true)`, [sku])).map(r => r.venda_id)
+const skuDe = async (s, id) => (await s.como('admin', 'select sku from produtos where id=$1', [id]))[0].sku
+
+test('pagamento: pendente, parcial e pago, com duas formas', () => sessao(async s => {
+  const [a] = await pecas(s), sku = await skuDe(s, a)
+  const paga = await vender200(s, a, null), v = await vender200(s, a)
+  assert.deepEqual(await situacao(s, paga), { situacao: 'pago', recebido: 200, falta: 0 })
+  assert.deepEqual(await situacao(s, v), { situacao: 'pendente', recebido: 0, falta: 200 })
+  assert.equal((await s.como('admin', 'select pagamento from vendas where id=$1', [v]))[0].pagamento, null)
+  assert.deepEqual(await aReceber(s, sku), [v])
+  await s.como('vendedor', RECEBE, [uuid(), v, 50, 'pix'])
+  assert.deepEqual(await situacao(s, v), { situacao: 'parcial', recebido: 50, falta: 150 })
+  assert.deepEqual(await aReceber(s, sku), [v])
+  await s.como('dono', RECEBE, [uuid(), v, 150, 'dinheiro'])
+  assert.deepEqual(await situacao(s, v), { situacao: 'pago', recebido: 200, falta: 0 })
+  assert.deepEqual((await recebimentos(s, v)).map(r => [r.valor, r.forma]), [[50, 'pix'], [150, 'dinheiro']])
+  assert.deepEqual(await aReceber(s, sku), [])
+  const parte = await vender200(s, a, 80)
+  assert.deepEqual(await situacao(s, parte), { situacao: 'parcial', recebido: 80, falta: 120 })
+}))
+
+test('pagamento: valor errado ou acima do que falta não grava', () => sessao(async s => {
+  const [a] = await pecas(s), v = await vender200(s, a, 50)
+  await s.nega('vendedor', /passa do que falta/, RECEBE, [uuid(), v, 150.01, 'pix'])
+  for (const x of [0, -1, 0.001, null]) await s.nega('vendedor', /maior que zero/, RECEBE, [uuid(), v, x, 'pix'])
+  await s.nega('vendedor', /Escolha o pagamento/, RECEBE, [uuid(), v, 1, null])
+  await s.nega('vendedor', '23514', RECEBE, [uuid(), v, 1, 'fiado'])
+  await s.nega('vendedor', /não encontrada/, RECEBE, [uuid(), uuid(), 1, 'pix'])
+  await s.nega('vendedor', /futuro/, `select receber_venda($1,$2,1,'pix',now() + interval '2 days')`, [uuid(), v])
+  const venda200 = (forma, recebido) => [uuid(), JSON.stringify([{ produto_id: a, qtd: 1, preco: 200 }]), forma, recebido]
+  for (const x of [200.01, -1]) await s.nega('vendedor', /valor recebido/, VENDA_PAG, venda200('pix', x))
+  for (const x of [null, 10]) await s.nega('vendedor', /Escolha o pagamento/, VENDA_PAG, venda200(null, x))
+  assert.equal(await saldo(s, a), 9)
+  assert.deepEqual(await situacao(s, v), { situacao: 'parcial', recebido: 50, falta: 150 })
+}))
+
+test('pagamento: reenviar não recebe de novo', () => sessao(async s => {
+  const [a] = await pecas(s), v = await vender200(s, a), outra = await vender200(s, a), r = uuid()
+  for (let i = 0; i < 2; i++) await s.como('vendedor', RECEBE, [r, v, 200, 'pix'])
+  assert.equal((await recebimentos(s, v)).length, 1)
+  await s.nega('vendedor', /já foi usado/, RECEBE, [r, outra, 10, 'pix'])
+}))
+
+test('pagamento: venda cancelada devolve as peças e não aceita recebimento', () => sessao(async s => {
+  const [a] = await pecas(s), sku = await skuDe(s, a), v = await vender200(s, a), antes = await rel(s)
+  const [m] = await s.como('admin', 'select id from movimentos where venda_id=$1', [v])
+  await s.nega('vendedor', '42501', 'select estornar($1,$2)', [m.id, ''])
+  await s.como('dono', 'select estornar($1,$2)', [m.id, ''])
+  assert.equal(await saldo(s, a), 10)
+  assert.deepEqual(await situacao(s, v), { situacao: 'cancelada', recebido: 0, falta: 0 })
+  await s.nega('dono', /cancelada não aceita/, RECEBE, [uuid(), v, 10, 'pix'])
+  assert.deepEqual(await aReceber(s, sku), [])
+  assert.equal(Math.round((await rel(s)).a_receber - antes.a_receber), -200)
+}))
+
+test('pagamento: só dono e admin desfazem, e o registro continua', () => sessao(async s => {
+  const [a] = await pecas(s), v = await vender200(s, a, 200)
+  const [r] = await recebimentos(s, v)
+  for (const quem of ['vendedor', 'leitor', 'pendente', 'anonimo']) await s.nega(quem, '42501', 'select desfazer_recebimento($1)', [r.id])
+  await s.como('dono', 'select desfazer_recebimento($1)', [r.id])
+  assert.deepEqual(await situacao(s, v), { situacao: 'pendente', recebido: 0, falta: 200 })
+  assert.deepEqual(await recebimentos(s, v), [{ ...r, desfeito: true }])
+  await s.nega('dono', /já foi desfeito/, 'select desfazer_recebimento($1)', [r.id])
+  await s.nega('dono', /não encontrado/, 'select desfazer_recebimento($1)', [uuid()])
+  const novo = uuid()
+  await s.como('vendedor', RECEBE, [novo, v, 200, 'credito'])
+  await s.como('mantenedor', 'select desfazer_recebimento($1)', [novo])
+  assert.equal((await situacao(s, v)).situacao, 'pendente')
+}))
+
+test('pagamento: leitor não vê recebimentos nem situação, e ninguém grava direto', () => sessao(async s => {
+  const [a] = await pecas(s), sku = await skuDe(s, a), v = await vender200(s, a, 50)
+  for (const quem of ['dono', 'vendedor', 'mantenedor']) {
+    assert.ok((await s.como(quem, 'select id from recebimentos where venda_id=$1', [v])).length)
+    assert.equal((await situacao(s, v, quem)).situacao, 'parcial')
+  }
+  for (const quem of ['leitor', 'pendente']) {
+    assert.equal((await s.como(quem, 'select * from recebimentos')).length, 0)
+    assert.equal(await situacao(s, v, quem), undefined)
+    assert.equal((await s.como(quem, 'select * from historico(null, null, null, null, $1, false, true)', [sku])).length, 0)
+    await s.nega(quem, '42501', RECEBE, [uuid(), v, 1, 'pix'])
+  }
+  const r = await rel(s, 'leitor')
+  assert.equal(r.a_receber, null); assert.deepEqual(r.pagamentos, [])
+  await s.nega('anonimo', '42501', 'select * from recebimentos')
+  await s.nega('anonimo', '42501', 'select * from situacao_vendas($1)', [[v]])
+  await s.nega('anonimo', '42501', RECEBE, [uuid(), v, 1, 'pix'])
+  for (const quem of ['dono', 'vendedor']) {
+    await s.nega(quem, '42501', 'update recebimentos set valor = 1')
+    await s.nega(quem, '42501', 'delete from recebimentos')
+    await s.nega(quem, '42501', `insert into recebimentos (id, venda_id, valor, forma, data, usuario_nome) values ($1,$2,1,'pix',now(),'x')`, [uuid(), v])
+    await s.nega(quem, '42501', 'select privado.quitar_vendas()')
+  }
+}))
+
+test('pagamento: fechar a bolsa a receber, em parte ou pago', () => sessao(async s => {
+  const [a] = await pecas(s), bolsa = uuid(), depois = uuid(), parte = uuid(), pago = uuid()
+  await s.como('vendedor', ABRE, abre([[a, 3]], { id: bolsa }))
+  const FECHA_PAG = 'select fechar_bolsa($1,$2,$3,$4,$5,$6)'
+  const um = [[a, 0, 1]]
+  await s.nega('vendedor', /valor recebido/, FECHA_PAG, [...fecha(bolsa, um), 101])
+  await s.como('vendedor', FECHA_PAG, [...fecha(bolsa, um, { id: depois, pag: null }), 0])
+  await s.como('vendedor', FECHA_PAG, [...fecha(bolsa, um, { id: parte }), 30])
+  await s.como('vendedor', FECHA, fecha(bolsa, um, { id: pago }))
+  assert.deepEqual(await situacao(s, depois), { situacao: 'pendente', recebido: 0, falta: 100 })
+  assert.deepEqual(await situacao(s, parte), { situacao: 'parcial', recebido: 30, falta: 70 })
+  assert.deepEqual(await situacao(s, pago), { situacao: 'pago', recebido: 100, falta: 0 })
+}))
+
+test('pagamento: relatório mantém o total vendido e separa o que falta', () => sessao(async s => {
+  const [a] = await pecas(s), marca = (await s.como('admin', 'select marca from produtos where id=$1', [a]))[0].marca
+  const daMarca = async () => (await s.como('dono', `select relatorio(${HOJE}, $1) r`, [marca]))[0].r
+  await vender200(s, a, null); await vender200(s, a, 50); await vender200(s, a)
+  const r = await daMarca()
+  assert.equal(r.faturamento, 600); assert.equal(r.a_receber, 350)
+  assert.deepEqual(r.pagamentos, [{ nome: 'areceber', valor: 350 }, { nome: 'pix', valor: 250 }])
+}))
+
+test('pagamento: planilha traz situação e falta sem repetir o valor', () => sessao(async s => {
+  const [a, b] = await pecas(s), v = uuid(), marca = (await s.como('admin', 'select marca from produtos where id=$1', [a]))[0].marca
+  await s.como('vendedor', VENDA_PAG, [v, JSON.stringify([{ produto_id: a, qtd: 1, preco: 100 }, { produto_id: b, qtd: 2, preco: 100 }]), 'pix', 200])
+  const linhas = await s.como('vendedor', `select x.situacao, x.falta::float, x.pagamento from exportar_historico(${HOJE}, 'saida') x where x.marca=$1`, [marca])
+  assert.deepEqual(linhas.map(l => [l.situacao, l.pagamento]), [['parcial', 'pix'], ['parcial', 'pix']])
+  assert.equal(Math.round(linhas.reduce((t, l) => t + l.falta, 0) * 100), 10000)
+  // Movimento sem venda fica sem situação e sem valor a receber.
+  const entradas = await s.como('vendedor', `select x.situacao, x.falta from exportar_historico(${HOJE}, 'entrada') x where x.marca=$1`, [marca])
+  assert.deepEqual(entradas, [{ situacao: '', falta: null }, { situacao: '', falta: null }])
+}))
+
+test('pagamento: vendas antigas viram pagas e o backup guarda os recebimentos', () => sessao(async s => {
+  const [a] = await pecas(s), v = await vender200(s, a, 50), [r] = await recebimentos(s, v)
+  await s.como('dono', 'select desfazer_recebimento($1)', [r.id])
+  await s.como('vendedor', RECEBE, [uuid(), v, 20, 'debito'])
+  const b = (await s.como('dono', 'select baixar_backup() b'))[0].b
+  assert.equal(b.recebimentos.filter(x => x.venda_id === v).length, 2)
+  const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'recebimentos', 'vendas', 'bolsa_itens', 'bolsas', 'clientes', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
+  await limpar()
+  await s.como('dono', 'select restaurar_backup($1)', [b])
+  assert.deepEqual(await situacao(s, v), { situacao: 'parcial', recebido: 20, falta: 180 })
+  await limpar()
+  const { recebimentos: _, ...v4 } = { ...b, versao: 4 }
+  await s.como('dono', 'select restaurar_backup($1)', [v4])
+  assert.deepEqual(await situacao(s, v), { situacao: 'pago', recebido: 200, falta: 0 })
+  assert.deepEqual((await recebimentos(s, v)).map(x => [x.valor, x.forma]), [[200, 'pix']])
+}))
+
+test('dois recebimentos do total ao mesmo tempo: só um passa', async () => {
+  const [a] = await sessao(s => pecas(s, 1, 5), true)
+  const v = await sessao(s => vender200(s, a), true)
+  const r = await todas(Array.from({ length: 8 }, () => s => s.como('vendedor', RECEBE, [uuid(), v, 200, 'pix'])))
+  assert.equal(r.filter(x => x === 'ok').length, 1, r.join(' | '))
+  assert.equal((await pool.query('select sum(valor)::float t from recebimentos where venda_id=$1', [v])).rows[0].t, 200)
+})

@@ -35,7 +35,9 @@ export async function carregarDados(sb, senha) {
   const PAG = ['pix', 'credito', 'dinheiro', 'debito']
   for (let i = 0; i < 12; i++) {
     const p = ps[[0, 1, 3, 8, 9, 10, 16, 17, 24, 25, 27, 4][i]]
-    await rpc('registrar_venda', { p_id: uuid(), p_itens: [{ produto_id: p.id, qtd: 1 + i % 2, preco: p.preco }], p_pagamento: PAG[i % 4], p_desconto: i % 3 ? 0 : 5, p_cliente: '', p_cliente_id: i % 2 ? cl[i % 3] : null, p_motivo: '', p_data: i ? dia(i * 2) : null })
+    await rpc('registrar_venda', { p_id: uuid(), p_itens: [{ produto_id: p.id, qtd: 1 + i % 2, preco: p.preco }], p_pagamento: PAG[i % 4], p_desconto: i % 3 ? 0 : 5, p_cliente: '', p_cliente_id: i % 2 ? cl[i % 3] : null, p_motivo: '', p_data: i ? dia(i * 2) : null,
+      // Uma venda a receber e uma paga em parte, para testar o recebimento.
+      p_recebido: i === 1 ? 0 : i === 3 ? 50 : null })
   }
   await mover(ps[0], 'devolucao', 1, ps[0].preco, 'Troca fictícia')
   const emprestar = (i, cliente, saida, prazo) => rpc('abrir_bolsa', { p_id: uuid(), p_itens: [{ produto_id: ps[i].id, qtd: 1 }, { produto_id: ps[i + 1].id, qtd: 2 }], p_cliente: '', p_telefone: '(11) 90000-0003', p_cliente_id: cliente, p_saida: dia(saida), p_prazo: dia(prazo).slice(0, 10) })
