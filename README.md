@@ -4,15 +4,18 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 
 - Rodar: copie `.env.example` para `.env`, preencha, e use `npm install` e `npm run dev`.
 - Banco: `supabase/migrations/`.
-- Primeira pessoa dona: crie a conta no app, confirme o e-mail e rode no editor SQL do Supabase:
+- O app não tem cadastro: contas só são criadas no painel do Supabase. Em Authentication > Sign In /
+  Providers, deixe "Allow new users to sign up" desligado.
+- Primeira pessoa dona: crie a conta em Authentication > Users, com Auto Confirm User, e rode no editor SQL
+  do Supabase:
   `select privado.tornar_dono('email@exemplo.com');`
 - Conta para a equipe: crie em Authentication > Users com senha provisória e Auto Confirm User. No primeiro
   acesso, o app obriga a trocar a senha. Depois, libere a pessoa em Ajustes > Equipe.
 - Quem mantém o sistema pode ser admin: acesso total, escondido da equipe. Rode no editor SQL:
   `select privado.tornar_admin('email@exemplo.com');`
 - Em Authentication > URL Configuration, coloque o endereço do site em Site URL e Redirect URLs.
-- O e-mail padrão do Supabase só envia para membros da organização. Para a equipe, configure um SMTP
-  próprio ou crie as contas em Authentication > Users.
+- O e-mail padrão do Supabase só envia para membros da organização. Para o link de "Esqueci a senha"
+  chegar à equipe, configure um SMTP próprio.
 
 - Testes das regras: rodam no GitHub a cada envio (`tests/`), em um banco temporário.
 

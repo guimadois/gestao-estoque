@@ -42,7 +42,7 @@ function Equipe() {
   async function salvar(p: Perfil) {
     try { await rpc('salvar_perfil', { p_id: p.id, p_nome: p.nome, p_papel: p.papel, p_ativo: p.ativo }); avisar('Acesso salvo'); await ler() } catch (e) { setErro(msgErro(e)) }
   }
-  return <section><h2>Equipe</h2><p className="dica">Cada pessoa cria a própria conta na tela de entrada. Depois, libere o acesso aqui.</p><p className="erro" role="alert">{erro}</p>
+  return <section><h2>Equipe</h2><p className="dica">Quem administra o sistema cria a conta de cada pessoa no painel do Supabase, com senha provisória. Depois, libere o acesso aqui.</p><p className="erro" role="alert">{erro}</p>
     <ul className="linhas">{lista.map(p => <li key={p.id}><div className="quem"><strong>{p.nome}</strong><small>{p.ativo ? 'Com acesso' : 'Sem acesso'}</small></div>
       <select aria-label={`Papel de ${p.nome}`} value={p.papel} disabled={p.id === perfil.id} onChange={e => salvar({ ...p, papel: e.target.value as Papel })}>{Object.entries(PAPEIS).filter(([k]) => k !== 'admin').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       {p.id !== perfil.id && <button className={p.ativo ? '' : 'forte'} onClick={() => salvar({ ...p, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Liberar'}</button>}</li>)}</ul></section>
