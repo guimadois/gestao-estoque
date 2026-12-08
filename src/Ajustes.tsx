@@ -33,7 +33,7 @@ function TrocarSenha({ fechar }: { fechar: () => void }) {
 
 function Equipe() {
   const { perfil, avisar } = useApp()
-  const [lista, setLista] = useState<Perfil[]>([]), [erro, setErro] = useState('')
+  const [lista, setLista] = useState<Perfil[] | null>(null), [erro, setErro] = useState('')
   const ler = useCallback(async () => {
     const { data, error } = await sb.from('perfis').select('id,nome,papel,ativo').order('criado_em')
     if (error) setErro('Não foi possível carregar a equipe.'); else { setLista((data as Perfil[]).filter(p => p.papel !== 'admin')); setErro('') }
@@ -43,9 +43,9 @@ function Equipe() {
     try { await rpc('salvar_perfil', { p_id: p.id, p_nome: p.nome, p_papel: p.papel, p_ativo: p.ativo }); avisar('Acesso salvo'); await ler() } catch (e) { setErro(msgErro(e)) }
   }
   return <section><h2>Equipe</h2><p className="dica">Quem administra o sistema cria a conta de cada pessoa no painel do Supabase, com senha provisória. Depois, libere o acesso aqui.</p><p className="erro" role="alert">{erro}</p>
-    <ul className="linhas">{lista.map(p => <li key={p.id}><div className="quem"><strong>{p.nome}</strong><small>{p.ativo ? 'Com acesso' : 'Sem acesso'}</small></div>
+    {!lista ? !erro && <p role="status">Carregando…</p> : <ul className="linhas">{lista.map(p => <li key={p.id}><div className="quem"><strong>{p.nome}</strong><small>{p.ativo ? 'Com acesso' : 'Sem acesso'}</small></div>
       <select aria-label={`Papel de ${p.nome}`} value={p.papel} disabled={p.id === perfil.id} onChange={e => salvar({ ...p, papel: e.target.value as Papel })}>{Object.entries(PAPEIS).filter(([k]) => k !== 'admin').map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
-      {p.id !== perfil.id && <button className={p.ativo ? '' : 'forte'} onClick={() => salvar({ ...p, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Liberar'}</button>}</li>)}</ul></section>
+      {p.id !== perfil.id && <button onClick={() => salvar({ ...p, ativo: !p.ativo })}>{p.ativo ? 'Bloquear' : 'Liberar'}</button>}</li>)}</ul>}</section>
 }
 
 function LojaForm() {
@@ -69,7 +69,7 @@ function Grades() {
   return <section><h2>Grades de tamanho</h2><p className="dica">No cadastro de peça, você escolhe uma grade e marca os tamanhos dela. Mudar ou excluir uma grade não muda as peças já cadastradas.</p>
     {grades.length > 0 && <ul className="linhas">{grades.map(g => <li key={g.id}><div className="quem"><strong>{g.nome}</strong><small>{g.tamanhos.join(' · ')}</small></div>
       <button onClick={() => setForm(g)}>Editar</button></li>)}</ul>}
-    <button className="forte" onClick={() => setForm('nova')}>Nova grade</button>
+    <button onClick={() => setForm('nova')}>Nova grade</button>
     {form && <GradeForm grade={form === 'nova' ? undefined : form} fechar={() => setForm(null)} />}</section>
 }
 

@@ -47,7 +47,7 @@ input[type=color]{padding:4px}input[type=file]{padding:8px}input:disabled,select
 .recolhido .lateral .item>span:nth-child(2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .recolhido .lateral .conta{position:absolute;right:0;top:-2px;min-width:18px;padding:0 5px}
 .recolhido .lateral .item.pai{display:none}.recolhido .lateral .subs{margin:0;padding:0;border:0}
-.topo,.barra{display:none}
+.topo,.barra,.barra-total{display:none}
 .conteudo{padding-left:var(--menu)}
 .conteudo>main{max-width:1200px;margin:0 auto;padding:40px 40px 80px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 .titulo{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:end}.titulo.sub{margin-bottom:10px;align-items:center}.vao{flex:1}
@@ -86,8 +86,12 @@ dialog.gaveta{width:min(86vw,300px);height:100dvh;max-height:none;margin:0 auto 
 .contas{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}.contas>div{padding:18px 16px;container-type:inline-size}.contas dt{color:var(--cinza);font-size:.9rem}.contas dd{font-family:var(--titulo);font-size:clamp(1rem,12cqi,1.5rem);font-weight:800;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.destaque dd{color:var(--ok)}
 .quadros{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}.quadros>section{padding:22px;display:grid;gap:14px;justify-items:start}.quadros .linhas,.quadros .campos,.quadros .rola{width:100%}.quadros .linhas{box-shadow:none;border-color:var(--risco)}
 .tab{width:100%;border-collapse:collapse}.tab th,.tab td{padding:9px 8px 9px 0;text-align:right;border-bottom:1px solid var(--risco)}.tab th:first-child{text-align:left;font-weight:500}.tab thead th{color:var(--cinza);font-weight:600;font-size:.9rem}
-.tab .txt{text-align:left}.larga{white-space:nowrap}.larga small{display:block;color:var(--cinza);font-size:.82rem;font-weight:400}.larga tfoot th,.larga tfoot td{font-weight:700;border-bottom:0}.fin h2{margin:0}
-.aviso{position:fixed;left:50%;bottom:calc(20px + var(--barra) + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--acao);color:#fff;padding:12px 20px;border-radius:12px;box-shadow:var(--sombra-alta);z-index:20;max-width:calc(100vw - 32px);visibility:hidden}.aviso[data-on=true]{visibility:visible}
+.tab .txt{text-align:left}
+/* Tabela mais larga que a tela: a primeira coluna fica presa e uma sombra à direita mostra que há mais.
+   A sombra é do fundo; a tampa branca, presa ao conteúdo, a esconde quando se chega ao fim. */
+.presa{background:linear-gradient(to left,var(--papel) 50%,transparent) right/48px 100% no-repeat local,linear-gradient(to left,rgb(24 22 20/.22),transparent) right/18px 100% no-repeat scroll}
+.presa .tab tr>:first-child{position:sticky;left:0;z-index:1;background:var(--papel);padding-right:12px}.presa .tab th:first-child{white-space:normal;min-width:104px}.larga{white-space:nowrap}.larga small{display:block;color:var(--cinza);font-size:.82rem;font-weight:400}.larga tfoot th,.larga tfoot td{font-weight:700;border-bottom:0}.fin h2{margin:0}
+.aviso{position:fixed;left:50%;bottom:calc(20px + var(--barra) + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--acao);color:#fff;padding:12px 20px;border-radius:12px;box-shadow:var(--sombra-alta);z-index:20;width:max-content;max-width:calc(100vw - 32px);visibility:hidden}.aviso[data-on=true]{visibility:visible}
 .tela{min-height:100dvh;display:grid;place-content:center;gap:14px;padding:24px;justify-items:start;max-width:480px;margin:auto}
 
 /* Entrada */
@@ -106,14 +110,25 @@ dialog.gaveta{width:min(86vw,300px);height:100dvh;max-height:none;margin:0 auto 
 .barra{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;position:fixed;inset:auto 0 0;z-index:6;background:var(--papel);border-top:1px solid var(--risco);padding:4px 6px env(safe-area-inset-bottom)}
 .barra button{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;min-height:59px;padding:2px;border:0;background:none;box-shadow:none!important;color:var(--cinza);font-size:.8rem}.barra button[aria-current]{color:var(--tinta);font-weight:700}.barra svg{width:22px;height:22px}
 .barra button[aria-current]::before{content:"";position:absolute;top:-4px;width:36px;height:4px;border-radius:0 0 99px 99px;background:var(--marca)}.barra .conta{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:.72rem}
-.conteudo>main{padding:28px 24px calc(96px + env(safe-area-inset-bottom))}}
-@media(max-width:800px){.duas{grid-template-columns:minmax(0,1fr)}.dado{min-width:0}h1{font-size:1.9rem}}
+.conteudo>main{padding:28px 24px calc(96px + env(safe-area-inset-bottom))}
+/* Em cima, o aviso não cobre o preço nem o total da venda. */
+.aviso{top:calc(64px + env(safe-area-inset-top));bottom:auto}}
+@media(max-width:800px){.duas{grid-template-columns:minmax(0,1fr)}.duas>.caixa{scroll-margin-top:72px}
+.barra-total{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;bottom:calc(var(--barra) + 8px + env(safe-area-inset-bottom));z-index:4;padding:10px 12px 10px 16px;background:var(--papel);border:1px solid var(--borda);border-radius:18px;box-shadow:var(--sombra-alta)}.barra-total button{white-space:nowrap}.barra-total strong{font-family:var(--titulo);font-size:1.35rem;white-space:nowrap}.dado{min-width:0}h1{font-size:1.9rem}}
 @media(max-width:600px){.conteudo>main{padding-inline:14px;padding-top:20px;gap:16px}.contas{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.contas>div{grid-column:span 3;padding:8px 12px;border-radius:12px}.contas>.um{grid-column:span 2;order:-1}.titulo>div:first-child{width:100%}.titulo>.vao{display:none}.titulo.sub>.vao{display:block}.titulo:not(.sub)>button{flex:1;padding-inline:10px}:is(.filtros,.mais-filtros)>select{flex:1 1 40%}.filtros>.campo{flex:1 1 40%}.filtros input[type=date]{padding-inline:8px;font-size:1rem;min-width:0}.contas dd{font-size:clamp(1rem,12cqi,1.2rem)}.contas dt{font-size:.82rem}.modelo header{padding:14px}.grade{margin-inline:10px}
 /* Estoque no celular: números numa linha só e filtros fechados, para a grade aparecer já na primeira tela. */
 .contas.numeros{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.numeros>div{grid-column:auto;display:flex;flex-direction:column;justify-content:space-between;padding:6px 8px}.numeros dt{line-height:1.2;font-size:.75rem}.numeros dd{font-size:1.2rem}
-.abre-filtros{display:block}.filtros>input[type=search]:has(+.abre-filtros){flex-basis:100%}.mais-filtros{order:1;display:none;width:100%;flex-wrap:wrap;gap:10px}.mais-filtros[data-aberto=true]{display:flex}}
+.abre-filtros{display:block}.filtros>input[type=search]:has(+.abre-filtros){flex-basis:100%}.mais-filtros{order:1;display:none;width:100%;flex-wrap:wrap;gap:10px}.mais-filtros[data-aberto=true]{display:flex}
+.historico>input[type=search]:has(+.abre-filtros){flex:1 1 150px}.historico .campo{flex:1 1 40%}
+/* Histórico no celular: números numa linha só, para o primeiro movimento aparecer na primeira tela. */
+.contas.faixa-numeros{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}.faixa-numeros>div{grid-column:auto;display:flex;flex-direction:column;justify-content:space-between;padding:6px 8px}.faixa-numeros dt{line-height:1.2;font-size:.75rem}.faixa-numeros dd{font-size:1.2rem}
+.quadros>section{padding:16px 14px}
+/* Encomendas e Reposição: a quantidade fica embaixo do nome, alinhada com ele (foto de 42px mais o vão de 16px). */
+.com-qtd .quem{flex-basis:0}.com-qtd .dado{width:100%;display:flex;gap:6px;align-items:baseline;text-align:left;padding-left:58px}}
 @media(max-width:480px){.datas{width:100%;max-width:none;text-align:left}.campos{grid-template-columns:minmax(0,1fr)}.linhas .acoes{width:100%}.linhas .acoes button{flex:1}}
 @media(prefers-reduced-motion:no-preference){.lateral,.conteudo{transition:width .24s,padding-left .24s}.gaveta[open]{animation:gaveta .2s ease-out}@keyframes gaveta{from{transform:translateX(-32px);opacity:0}}}
+dialog .alterna{display:flex;flex-wrap:nowrap}dialog .alterna button{flex:1;padding-inline:6px}
+.historico>fieldset,.historico>.mais-filtros>fieldset{flex-basis:100%}
 .tams{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.tams li{display:flex;align-items:center;border:1px solid var(--borda);border-radius:12px;padding-left:12px;font-weight:600}.tams li span{margin-right:2px}.tams button.leve{min-height:40px;min-width:32px;text-decoration:none}
 .linha.fim{align-self:end}
 .blocos{display:grid;gap:10px;margin-bottom:10px}.bloco{display:grid;gap:10px;padding:12px;border:1px solid var(--risco);border-radius:12px}.bloco>.linha{align-items:end}.bloco>.linha .campo{flex:1;min-width:200px}

@@ -95,8 +95,9 @@ function Fechar({ bolsa, nome, fechar }: { bolsa: Bolsa; nome: (id: string) => s
     await rpc('fechar_bolsa', { p_id: id.current, p_bolsa: bolsa.id, p_itens: itens.map(i => ({ produto_id: i.produto_id, devolvida: inteiro(i.d), vendida: inteiro(i.v), preco: valor(i.p) })), ...como as object, p_desconto: vende ? valor(desc) : 0 })
     avisar(ficam > 0 ? 'Registrado. A bolsa continua aberta' : 'Bolsa fechada'); fechar(); recarregar()
   }
-  return <Janela titulo={`Fechar bolsa de ${bolsa.cliente}`} botao="Registrar" fechar={fechar} salvar={salvar}
-    extra={<button type="button" onClick={() => setItens(itens.map(i => ({ ...i, d: String(Math.max(0, i.resta - (inteiro(i.v) || 0))) })))}>Devolver tudo</button>}>
+  return <Janela titulo={`Fechar bolsa de ${bolsa.cliente}`} botao="Registrar" fechar={fechar} salvar={salvar}>
+    {/* Fora do rodapé: com três botões, "Registrar" caía sozinho na segunda linha no celular. */}
+    <div className="linha"><button type="button" onClick={() => setItens(itens.map(i => ({ ...i, d: String(Math.max(0, i.resta - (inteiro(i.v) || 0))) })))}>Devolver tudo</button></div>
     <ul className="linhas">{itens.map(i => <li key={i.id}><div className="quem"><strong>{nome(i.produto_id)}</strong><small>{i.resta} com a cliente</small></div>
       <Campo label="Devolvidas"><input className="curto" inputMode="numeric" value={i.d} onChange={e => muda(i.id, { d: e.target.value })} /></Campo>
       <Campo label="Vendidas"><input className="curto" inputMode="numeric" value={i.v} onChange={e => muda(i.id, { v: e.target.value })} /></Campo>
