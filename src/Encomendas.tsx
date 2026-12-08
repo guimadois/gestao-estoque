@@ -23,7 +23,7 @@ export function Encomendas() {
     try { await navigator.clipboard.writeText(t); avisar('Lista copiada') } catch { setTexto(t) }
   }
   return <>
-    <Titulo grupo="Compras" acoes={<><button className="forte" onClick={() => setForm('nova')}>Nova encomenda</button></>}>Encomendas</Titulo>
+    <Titulo acoes={<><button className="forte" onClick={() => setForm('nova')}>Nova encomenda</button></>}>Encomendas</Titulo>
     <div className="filtros"><select aria-label="Situação" value={f} onChange={e => setF(e.target.value)}><option value="abertas">Em aberto</option>{Object.entries(ST).map(([k, t]) => <option key={k} value={k}>{t}</option>)}<option value="">Todas</option></select></div>
     {!lista.length && <Vazio>Nenhuma encomenda aqui. Anote o que pedir aos fornecedores ou use a aba Reposição.</Vazio>}
     {[...grupos].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([m, es]) => <section key={m}>
@@ -31,7 +31,7 @@ export function Encomendas() {
         {es.some(e => e.status === 'apedir') && <button disabled={ocupado} onClick={() => pedir(es.filter(e => e.status === 'apedir'))}>Marcar todos como pedidos</button>}
         <button onClick={() => copiar(m, es)}>Copiar lista</button></div>
       <ul className="linhas">{es.map(e => { const p = produtos.find(x => x.id === e.produto_id)
-        return <li key={e.id}><Foto foto={p?.foto || null} nome={e.nome} p /><div className="quem"><strong>{rotulo(e)}</strong><small>{!e.produto_id && 'Peça ainda não cadastrada. '}{e.cliente && `Para ${e.cliente}. `}{e.obs}</small></div>
+        return <li key={e.id}><Foto foto={p?.foto || null} p /><div className="quem"><strong>{rotulo(e)}</strong><small>{!e.produto_id && 'Peça ainda não cadastrada. '}{e.cliente && `Para ${e.cliente}. `}{e.obs}</small></div>
           <div className="dado"><strong>{e.qtd}</strong><small>{ST[e.status]} em {dataCurta(e.recebida_em || (e.status === 'pedido' && e.pedida_em) || e.criada_em)}</small></div>
           <div className="acoes">{e.status === 'apedir' && <button disabled={ocupado} onClick={() => pedir([e])}>Marcar pedido</button>}
             {e.status === 'pedido' && dono && <button className="forte" disabled={!p} title={p ? undefined : 'Cadastre a peça e vincule em Editar'} onClick={() => { setCusto(paraCampo(p?.custo)); setReceber(e) }}>Receber</button>}
@@ -93,10 +93,10 @@ export function Reposicao() {
     await recarregar(); setOcupado(false)
   }
   return <>
-    <Titulo grupo="Compras" acoes={<>{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</>}>Reposição</Titulo>
+    <Titulo acoes={<>{vende && falta.length > 0 && <button className="forte" disabled={ocupado || !vendido} onClick={() => encomendar(falta)}>Encomendar todas</button>}</>}>Reposição</Titulo>
     <p className="dica">Peças no mínimo ou abaixo dele. A sugestão cobre o dobro do mínimo ou o que saiu em 30 dias, o que for maior.{dono && falta.length > 0 && ` Custo estimado: ${brl(falta.reduce((a, l) => a + l.comprar * (l.p.custo || 0), 0))}.`}</p>
     {erro && <div className="faixa" role="alert">Não foi possível calcular as vendas recentes. Recarregue a página.</div>}
-    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} nome={p.nome} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{p.em_condicional > 0 && `, ${p.em_condicional} em condicional`}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
+    {!lista.length ? <Vazio>Nenhuma peça precisa de reposição.</Vazio> : <ul className="linhas">{lista.map(({ p, ja, comprar }) => <li key={p.id}><Foto foto={p.foto} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.marca && p.marca + ', '}tem {p.qtd}, mínimo {p.minimo}{p.em_condicional > 0 && `, ${p.em_condicional} em condicional`}{ja > 0 && `, ${ja} já encomendadas`}</small></div>
       <div className="dado"><strong>{comprar || '–'}</strong><small>comprar</small></div><div className="acoes">{vende && comprar > 0 && <button disabled={ocupado || !vendido} onClick={() => encomendar([{ p, comprar }])}>Encomendar</button>}</div></li>)}</ul>}
   </>
 }

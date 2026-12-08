@@ -7,7 +7,7 @@ export function Ajustes() {
   const { perfil, dono } = useApp()
   const [senha, setSenha] = useState(false)
   return <>
-    <Titulo grupo="Gestão">{dono ? 'Ajustes' : 'Conta'}</Titulo>
+    <Titulo>{dono ? 'Ajustes' : 'Conta'}</Titulo>
     <div className="quadros">{dono && <><Equipe /><LojaForm /><Grades /><Copia /></>}
       <section><h2>Sua conta</h2><p>{perfil.nome}, {PAPEIS[perfil.papel].toLowerCase()}</p><div className="linha"><button onClick={() => setSenha(true)}>Trocar senha</button><button onClick={() => sb.auth.signOut()}>Sair</button></div></section></div>
     {senha && <TrocarSenha fechar={() => setSenha(false)} />}

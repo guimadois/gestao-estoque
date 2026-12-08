@@ -90,7 +90,7 @@ export function Movimentos({ vista, ir }: { vista: VistaHistorico; ir: (a: Aba) 
   const periodo = (n: number, t: string) => <button aria-pressed={de === diasAtras(n - 1) && fim === hoje()} onClick={() => { setDe(diasAtras(n - 1)); setFim(hoje()); setAte(POR_VEZ) }}>{t}</button>
   const tocar = (t: string) => mudar(setTipos)(ativos.includes(t) ? ativos.filter(x => x !== t) : [...ativos, t])
   return <>
-    <Titulo grupo="Histórico" acoes={<>{vende && <button onClick={exportar} disabled={exportando || datasErradas || !resumo?.linhas}>{exportando ? 'Exportando…' : 'Exportar planilha'}</button>}
+    <Titulo acoes={<>{vende && <button onClick={exportar} disabled={exportando || datasErradas || !resumo?.linhas}>{exportando ? 'Exportando…' : 'Exportar planilha'}</button>}
       {vende && <button className="forte" onClick={() => setNovo(true)}>{dono ? 'Registrar movimento' : 'Registrar devolução'}</button>}</>}>{v.titulo}</Titulo>
     <div className="alterna so-celular" role="group" aria-label="Parte do histórico">{VISTAS_HISTORICO.map(x => <button key={x} aria-pressed={x === vista} onClick={() => ir(x)}>{VISTAS[x].titulo}</button>)}</div>
     <div className="filtros"><div className="alterna" role="group" aria-label="Período">{periodo(1, 'Hoje')}{periodo(7, '7 dias')}{periodo(30, '30 dias')}

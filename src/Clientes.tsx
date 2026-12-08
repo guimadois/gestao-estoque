@@ -13,7 +13,7 @@ export function Clientes() {
   const lista = ativos.filter(c => casaCliente(c, q)).sort(porNomeCliente)
   const aberto = ficha ? clientes.find(c => c.id === ficha && !c.excluido) : undefined
   return <>
-    <Titulo grupo="Dia a dia" acoes={<button className="forte" onClick={() => setForm('novo')}>Novo cliente</button>}>Clientes</Titulo>
+    <Titulo acoes={<button className="forte" onClick={() => setForm('novo')}>Novo cliente</button>}>Clientes</Titulo>
     <div className="filtros"><input type="search" aria-label="Buscar cliente" value={q} onChange={e => setQ(e.target.value)} placeholder="Busque por nome ou telefone" /></div>
     {!ativos.length ? <Vazio>Nenhum cliente cadastrado. Cadastre aqui ou direto na venda, na encomenda ou na bolsa.</Vazio>
       : !lista.length ? <Vazio>Nenhum cliente encontrado.</Vazio>
