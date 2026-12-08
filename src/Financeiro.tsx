@@ -26,7 +26,7 @@ export function Financeiro() {
   const lista = produtos.filter(p => casa(p, q))
 
   return <>
-    <Titulo grupo="Gestão">Financeiro</Titulo>
+    <Titulo>Financeiro</Titulo>
     <dl className="contas"><div><dt>A preço de venda</dt><dd>{brl(totalVenda)}</dd></div><div><dt>Pelo custo</dt><dd>{brl(totalCusto)}</dd></div>
       <div className="destaque"><dt>Lucro possível</dt><dd>{brl(lucro)}</dd></div><div><dt>Margem média</dt><dd>{pct(lucro, totalVenda)}</dd></div></dl>
     <p className="dica">Os valores contam as peças em estoque e as que estão em condicional.{semCusto > 0 && ` ${semCusto} ${semCusto === 1 ? 'peça está' : 'peças estão'} sem custo cadastrado e ${semCusto === 1 ? 'entra' : 'entram'} com custo zero.`}</p>

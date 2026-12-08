@@ -18,7 +18,7 @@ export function Relatorios() {
   const tabela = (titulo: string, linhas: LinhaRel[], vazio: string) => <section><h2>{titulo}</h2><div className="rola"><table className="tab"><thead><tr><th scope="col">Nome</th><th scope="col">Peças</th><th scope="col">Vendas</th>{dono && linhas[0]?.lucro !== undefined && <th scope="col">Lucro</th>}</tr></thead>
     <tbody>{linhas.map(l => <tr key={l.nome}><th scope="row">{l.nome || vazio}</th><td>{l.pecas}</td><td>{brl(l.valor)}</td>{dono && l.lucro !== undefined && <td>{brl(l.lucro || 0)}</td>}</tr>)}</tbody></table></div></section>
   return <>
-    <Titulo grupo="Gestão">Relatórios</Titulo>
+    <Titulo>Relatórios</Titulo>
     <div className="filtros"><div className="alterna" role="group" aria-label="Período">{periodo(1, 'Hoje')}{periodo(7, '7 dias')}{periodo(30, '30 dias')}</div>
       <Campo label="De"><input type="date" value={de} onChange={e => setDe(e.target.value)} /></Campo><Campo label="Até"><input type="date" value={ate} onChange={e => setAte(e.target.value)} /></Campo>
       <select aria-label="Marca" value={marca} onChange={e => setMarca(e.target.value)}><option value="">Marca: todas</option>{marcas.map(m => <option key={m}>{m}</option>)}</select></div>

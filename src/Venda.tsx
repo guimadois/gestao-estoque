@@ -38,11 +38,11 @@ export function Venda() {
     } catch (e) { setErro(msgErro(e)) } finally { setOcupado(false) }
   }
   return <>
-    <Titulo grupo="Dia a dia">Venda</Titulo>
+    <Titulo>Venda</Titulo>
     <div className="duas">
       <section>
         <Campo label="Adicionar peça"><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Digite modelo, cor ou SKU" autoFocus /></Campo>
-        {q.trim() && <ul className="linhas busca">{achados.map(p => <li key={p.id}><Foto foto={p.foto} nome={p.nome} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}, {p.qtd} em estoque</small></div><div className="dado"><strong>{brl(p.preco)}</strong></div><button onClick={() => vender(p)} aria-label={`Adicionar ${rotulo(p)}`}>Adicionar</button></li>)}{!achados.length && <li>Nenhuma peça com estoque foi encontrada.</li>}</ul>}
+        {q.trim() && <ul className="linhas busca">{achados.map(p => <li key={p.id}><Foto foto={p.foto} p /><div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}, {p.qtd} em estoque</small></div><div className="dado"><strong>{brl(p.preco)}</strong></div><button onClick={() => vender(p)} aria-label={`Adicionar ${rotulo(p)}`}>Adicionar</button></li>)}{!achados.length && <li>Nenhuma peça com estoque foi encontrada.</li>}</ul>}
         {!itens.length ? !q.trim() && <Vazio>A venda está vazia. Busque uma peça aqui ou toque nela na grade do estoque.</Vazio> : <>
           <h2>Peças desta venda</h2>
           <ul className="linhas">{itens.map(i => <li key={i.produto_id}>

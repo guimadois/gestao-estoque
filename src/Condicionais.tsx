@@ -17,15 +17,15 @@ export function Condicionais() {
   const lista = bolsas.filter(FILTROS[f]).sort((a, b) => Number(!!a.fechada_em) - Number(!!b.fechada_em)
     || (a.fechada_em && b.fechada_em ? b.fechada_em.localeCompare(a.fechada_em) : a.prazo.localeCompare(b.prazo)))
   return <>
-    <Titulo grupo="Dia a dia" acoes={<button className="forte" onClick={() => setNova(true)}>Abrir bolsa</button>}>Condicionais</Titulo>
+    <Titulo acoes={<button className="forte" onClick={() => setNova(true)}>Abrir bolsa</button>}>Condicionais</Titulo>
     <div className="filtros"><select aria-label="Situação" value={f} onChange={e => setF(e.target.value)}><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="fechadas">Fechadas</option><option value="todas">Todas</option></select></div>
     {!lista.length ? <Vazio>Nenhuma bolsa aqui. Abra uma quando a cliente levar peças para provar em casa.</Vazio>
       : <ul className="linhas">{lista.map(b => { const dias = diasDeAtraso(b)
         return <li key={b.id}>{b.fechada_em ? <span className="selo">Fechada</span> : dias > 0 ? <span className="selo t-estorno">Atrasada há {plural(dias, 'dia', 'dias')}</span> : <span className="selo t-saida">No prazo</span>}
-          <div className="quem"><strong>{b.cliente}</strong><small>{b.telefone}</small>
+          <div className="quem"><strong className="corta" title={b.cliente}>{b.cliente}</strong><small>{b.telefone}</small>
             <ul>{b.itens.filter(i => b.fechada_em || pendente(i) > 0).map(i => <li className="peca" key={i.id}>{b.fechada_em ? i.qtd : pendente(i)} × {nome(i.produto_id)}{(i.devolvida > 0 || i.vendida > 0) && <small>{[i.devolvida && plural(i.devolvida, 'devolvida', 'devolvidas'), i.vendida && plural(i.vendida, 'vendida', 'vendidas')].filter(Boolean).join(', ')}</small>}</li>)}</ul></div>
-          <div className="dado datas"><strong>Até {diaCurto(b.prazo)}</strong><small>saiu em {dataCurta(b.saida)}</small><small>aberta por {b.aberta_por_nome}</small>{b.fechada_em && <small>fechada em {dataCurta(b.fechada_em)} por {b.fechada_por_nome}</small>}</div>
-          <div className="acoes">{!b.fechada_em && <button className="forte" aria-label={`Fechar bolsa de ${b.cliente}`} onClick={() => setFechando(b)}>Fechar</button>}</div></li> })}</ul>}
+          <div className="dado datas"><strong>Até {diaCurto(b.prazo)}</strong><small>saiu em {dataCurta(b.saida)}</small><small className="corta" title={b.aberta_por_nome}>aberta por {b.aberta_por_nome}</small>{b.fechada_em && <small className="corta" title={b.fechada_por_nome || undefined}>fechada em {dataCurta(b.fechada_em)} por {b.fechada_por_nome}</small>}</div>
+          <div className="acoes">{!b.fechada_em && <button aria-label={`Fechar bolsa de ${b.cliente}`} onClick={() => setFechando(b)}>Fechar</button>}</div></li> })}</ul>}
     {nova && <Abrir fechar={() => setNova(false)} />}
     {fechando && <Fechar bolsa={fechando} nome={nome} fechar={() => setFechando(null)} />}
   </>

@@ -11,7 +11,7 @@ export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: Shopping
 
 export function Icone({ aba }: { aba: Aba }) {
   const I = ICONES[aba]
-  return <span className={'icone i-' + aba} aria-hidden="true"><I /></span>
+  return <span className="icone" aria-hidden="true"><I /></span>
 }
 
 /** Logo da loja, ou a inicial e o nome. No menu recolhido sobra só a inicial. */

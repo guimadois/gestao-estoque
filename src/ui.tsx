@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Image as ImageIcon } from 'lucide-react'
 import { fotoUrl, msgErro, type Bolsa, type Cliente, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
 
 export type Item = { produto_id: string; qtd: string; preco: string }
@@ -49,16 +50,16 @@ export function Campo({ label, children, largo }: { label: string; children: Rea
   return <label className={'campo' + (largo ? ' largo' : '')}><span>{label}</span>{children}</label>
 }
 
-export function Foto({ foto, nome, p }: { foto: string | null; nome: string; p?: boolean }) {
+export function Foto({ foto, p }: { foto: string | null; p?: boolean }) {
   const [falhou, setFalhou] = useState(false)
   useEffect(() => setFalhou(false), [foto])
   const cls = 'foto' + (p ? ' mini' : '')
-  if (!foto || falhou) return <span className={cls} aria-hidden="true">{nome.slice(0, 1).toUpperCase()}</span>
+  if (!foto || falhou) return <span className={cls + ' sem-foto'} aria-hidden="true"><ImageIcon /></span>
   return <img className={cls} src={fotoUrl(foto)} alt="" loading="lazy" onError={() => setFalhou(true)} />
 }
 
-export function Titulo({ grupo, children, acoes }: { grupo: string; children: ReactNode; acoes?: ReactNode }) {
-  return <div className="titulo"><div><span className="sobrelinha">{grupo}</span><h1>{children}</h1></div><span className="vao" />{acoes}</div>
+export function Titulo({ children, acoes }: { children: ReactNode; acoes?: ReactNode }) {
+  return <div className="titulo"><div><h1>{children}</h1></div><span className="vao" />{acoes}</div>
 }
 
 export const Vazio = ({ children }: { children: ReactNode }) => <div className="vazio">{children}</div>
