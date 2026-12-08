@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { brl, dataCurta, diasAtras, hoje, inteiro, msgErro, paraCampo, rotulo, rpc, situacao, TAMS, valor, type Encomenda, type Produto, type Relatorio } from './lib'
-import { Campo, EscolhePeca, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
+import { brl, dataCurta, diasAtras, hoje, inteiro, msgErro, paraCampo, rotulo, rpc, situacao, valor, type Encomenda, type Produto, type Relatorio } from './lib'
+import { Campo, EscolhePeca, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const ST = { apedir: 'A pedir', pedido: 'Pedido feito', recebido: 'Recebida' }
 const dadosDe = (e: Encomenda, status: string) => ({ produto_id: e.produto_id || '', marca: e.marca, nome: e.nome, cor: e.cor, tamanho: e.tamanho, qtd: e.qtd, cliente: e.cliente, obs: e.obs, status })
@@ -63,7 +63,7 @@ function EncForm({ enc, fechar }: { enc?: Encomenda; fechar: () => void }) {
       <Campo label="Peça cadastrada" largo><EscolhePeca vazio="Peça nova, ainda não cadastrada" valor={f.produto_id} mudar={pid => { const p = produtos.find(x => x.id === pid); setF({ ...f, produto_id: pid, ...(p && { marca: p.marca, nome: p.nome, cor: p.cor, tamanho: p.tamanho }) }) }} /></Campo>
       <Campo label="Modelo"><input {...campo('nome')} disabled={preso} maxLength={120} /></Campo><Campo label="Marca"><input {...campo('marca')} disabled={preso} maxLength={60} /></Campo>
       <Campo label="Cor"><input {...campo('cor')} disabled={preso} maxLength={40} /></Campo>
-      <Campo label="Tamanho"><select {...campo('tamanho')} disabled={preso}><option value="">Sem tamanho</option>{TAMS.map(t => <option key={t}>{t}</option>)}</select></Campo>
+      <Campo label="Tamanho"><EscolheTamanho valor={f.tamanho} mudar={t => setF({ ...f, tamanho: t })} disabled={preso} /></Campo>
       <Campo label="Quantidade"><input {...campo('qtd')} inputMode="numeric" /></Campo>
       <Campo label="Situação"><select {...campo('status')}><option value="apedir">A pedir</option><option value="pedido">Pedido feito</option></select></Campo>
       <Campo label="Cliente (opcional)"><input {...campo('cliente')} maxLength={80} /></Campo><Campo label="Observação"><input {...campo('obs')} maxLength={140} /></Campo>

@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { fotoUrl, msgErro, type Bolsa, type Encomenda, type Loja, type Perfil, type Produto } from './lib'
+import { fotoUrl, msgErro, type Bolsa, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
 
 export type Item = { produto_id: string; qtd: string; preco: string }
 export type Ctx = {
-  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; versao: number
+  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; grades: Grade[]; versao: number
   dono: boolean; vende: boolean
   recarregar: () => Promise<void>; recarregarLoja: () => Promise<void>; avisar: (m: string) => void
   carrinho: Item[]; setCarrinho: (f: (c: Item[]) => Item[]) => void; vender: (p: Produto) => void
@@ -69,6 +69,19 @@ export function EscolhePeca({ valor, mudar, soCom, vazio }: { valor: string; mud
       <option value="">{vazio || 'Escolha a peça'}</option>
       {produtos.filter(p => !soCom || p.qtd > 0 || p.id === valor).map(p =>
         <option key={p.id} value={p.id}>{[p.nome, p.cor, p.tamanho].filter(Boolean).join(', ')} ({p.sku}) tem {p.qtd}</option>)}
+    </select>
+  )
+}
+
+/** Tamanho de uma peça só, agrupado por grade. Um tamanho fora das grades continua na lista. */
+export function EscolheTamanho({ valor, mudar, disabled }: { valor: string; mudar: (t: string) => void; disabled?: boolean }) {
+  const { grades } = useApp()
+  const solto = valor && !grades.some(g => g.tamanhos.includes(valor))
+  return (
+    <select value={valor} onChange={e => mudar(e.target.value)} disabled={disabled}>
+      <option value="">Sem tamanho</option>
+      {solto && <option value={valor}>{valor}</option>}
+      {grades.map(g => <optgroup key={g.id} label={g.nome}>{g.tamanhos.map(t => <option key={t} value={t}>{t}</option>)}</optgroup>)}
     </select>
   )
 }

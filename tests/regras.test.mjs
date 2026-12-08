@@ -43,12 +43,13 @@ const venda = (itens, { id = uuid(), desconto = 0 } = {}) => [id, JSON.stringify
 const MOV = 'select registrar_movimento($1,$2,$3,$4,$5,$6,null)'
 const mov = (p, tipo, qtd, v = 0, chave = uuid()) => [chave, p, tipo, qtd, v, '']
 const ENC = 'select salvar_encomenda($1,$2)'
+const CAD = 'select cadastrar_produtos($1,$2)'
 const HOJE = 'current_date - 2, current_date + 2'
 
 async function pecas(s, n = 2, qtd = 10) {
   const marca = uuid()
-  const vs = Array.from({ length: n }, (_, i) => ({ cor: 'Cor' + i, tamanho: 'M', sku: uuid() }))
-  await s.como('dono', 'select cadastrar_produtos($1,$2,$3)', [{ nome: 'Peça', marca, custo: 40, preco: 100, minimo: 2 }, JSON.stringify(vs), qtd])
+  const vs = Array.from({ length: n }, (_, i) => ({ cor: 'Cor' + i, tamanho: 'M', sku: uuid(), qtd }))
+  await s.como('dono', CAD, [{ nome: 'Peça', marca, custo: 40, preco: 100, minimo: 2 }, JSON.stringify(vs)])
   return (await s.como('admin', 'select id from produtos where marca=$1 order by cor', [marca])).map(r => r.id)
 }
 const saldo = async (s, id) => (await s.como('admin', 'select qtd from produtos where id=$1', [id]))[0].qtd
@@ -156,7 +157,7 @@ test('papel admin faz tudo o que o dono faz', () => sessao(async s => {
   assert.notEqual((await rel(s, 'mantenedor')).lucro, null)
   assert.ok((await s.como('mantenedor', 'select * from produto_custos')).length > 0)
   assert.ok((await s.como('mantenedor', 'select * from vendas where id=$1', [id])).length === 1)
-  await s.como('mantenedor', 'select cadastrar_produtos($1,$2,$3)', [{ nome: 'Peça admin', marca: uuid(), custo: 1, preco: 2, minimo: 0 }, JSON.stringify([{ cor: '', tamanho: '', sku: uuid() }]), 1])
+  await s.como('mantenedor', CAD, [{ nome: 'Peça admin', marca: uuid(), custo: 1, preco: 2, minimo: 0 }, JSON.stringify([{ cor: '', tamanho: '', sku: uuid(), qtd: 1 }])])
   await s.como('mantenedor', 'select salvar_loja($1,$2,$3)', ['Loja', '#000000', ''])
   await s.como('mantenedor', 'select baixar_backup()')
   await s.como('mantenedor', "insert into storage.objects (bucket_id, name) values ('fotos', $1)", [uuid() + '.jpg'])
@@ -269,9 +270,9 @@ test('encomenda entra uma vez no estoque e volta com estorno', () => sessao(asyn
 test('peça repetida é recusada e peça excluída não vende', () => sessao(async s => {
   const [a] = await pecas(s)
   const [p] = await s.como('admin', 'select nome, marca, cor, tamanho, sku from produtos where id=$1', [a])
-  const cad = (marca, cor, sku) => [{ nome: p.nome.toUpperCase(), marca }, JSON.stringify([{ cor, tamanho: 'M', sku }]), 0]
-  await s.nega('dono', '23505', 'select cadastrar_produtos($1,$2,$3)', cad(p.marca, p.cor.toUpperCase(), uuid()))
-  await s.nega('dono', '23505', 'select cadastrar_produtos($1,$2,$3)', cad('outra', 'outra', p.sku.toLowerCase()))
+  const cad = (marca, cor, sku) => [{ nome: p.nome.toUpperCase(), marca }, JSON.stringify([{ cor, tamanho: 'M', sku, qtd: 0 }])]
+  await s.nega('dono', '23505', CAD, cad(p.marca, p.cor.toUpperCase(), uuid()))
+  await s.nega('dono', '23505', CAD, cad('outra', 'outra', p.sku.toLowerCase()))
   const enc = uuid()
   await s.como('vendedor', ENC, [enc, { produto_id: a, qtd: 1 }])
   await s.nega('dono', /encomenda em aberto/, 'select excluir_produto($1)', [a])
@@ -293,6 +294,30 @@ test('backup restaura igual e só em estoque vazio', () => sessao(async s => {
   await s.como('dono', 'select restaurar_backup($1)', [bruto])
   assert.deepEqual(await ler(), antes)
   await s.como('dono', MOV, mov(a, 'entrada', 1, 40)) // a numeração continua certa
+}))
+
+test('cadastro: cada cor e tamanho com a sua quantidade', () => sessao(async s => {
+  const marca = uuid(), v = (cor, tamanho, qtd) => ({ cor, tamanho, sku: uuid(), qtd })
+  await s.como('dono', CAD, [{ nome: 'Top Clean Workout', marca, custo: 30, preco: 99 },
+    JSON.stringify([v('Branco', 'P', 3), v('Branco', 'M', 4), v('Branco', 'G', 1), v('Penélope', 'P', 2), v('Penélope', 'M', 0)])])
+  const ps = await s.como('admin', 'select id, cor, tamanho, qtd from produtos where marca=$1', [marca])
+  const grade = Object.fromEntries(ps.map(p => [p.cor + ' ' + p.tamanho, p.qtd]))
+  assert.deepEqual(grade, { 'Branco P': 3, 'Branco M': 4, 'Branco G': 1, 'Penélope P': 2, 'Penélope M': 0 })
+  const ents = await s.como('admin', `select p.tamanho, p.cor, m.delta, m.motivo, c.custo from movimentos m join produtos p on p.id=m.produto_id
+    join movimento_custos c on c.movimento_id=m.id where p.marca=$1 order by p.cor, m.delta`, [marca])
+  assert.deepEqual(ents.map(e => [e.cor, e.tamanho, e.delta, e.motivo, Number(e.custo)]),
+    [['Branco', 'G', 1, 'Estoque inicial', 30], ['Branco', 'P', 3, 'Estoque inicial', 30], ['Branco', 'M', 4, 'Estoque inicial', 30], ['Penélope', 'P', 2, 'Estoque inicial', 30]])
+}))
+
+test('cadastro com quantidade errada ou cor repetida não grava nada', () => sessao(async s => {
+  const marca = uuid(), v = (cor, tamanho, qtd) => ({ cor, tamanho, sku: uuid(), qtd })
+  const cad = vs => [{ nome: 'Peça', marca }, JSON.stringify(vs)]
+  await s.nega('dono', /números inteiros/, CAD, cad([v('Preto', 'P', 2), v('Preto', 'M', -1)]))
+  await s.nega('dono', /números inteiros/, CAD, cad([v('Preto', 'P', 1.5)]))
+  await s.nega('dono', /cor repetida/, CAD, cad([v('Preto', 'P', 1), v(' preto ', 'P', 1)]))
+  await s.nega('dono', /de 1 a 80/, CAD, cad([]))
+  await s.nega('vendedor', '42501', CAD, cad([v('Preto', 'P', 1)]))
+  assert.equal((await s.como('admin', 'select id from produtos where marca=$1', [marca])).length, 0)
 }))
 
 // ---------- Bolsa de condicional ----------
@@ -440,20 +465,65 @@ test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(asyn
   const bruto = async () => (await s.como('dono', 'select baixar_backup() b'))[0].b
   const ler = b => { const { gerado, ...x } = b; return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map(l => JSON.stringify(l)).sort() : v])) }
   const b = await bruto()
-  assert.equal(b.versao, 2); assert.ok(b.bolsas.length && b.bolsa_itens.length)
+  assert.equal(b.versao, 3); assert.ok(b.bolsas.length && b.bolsa_itens.length && b.grades.length)
   const limpar = async () => { for (const t of ['movimento_custos', 'movimentos', 'encomendas', 'vendas', 'bolsa_itens', 'bolsas', 'produto_custos', 'produtos']) await s.como('admin', `delete from ${t}`) }
   await limpar()
   await s.como('dono', 'select restaurar_backup($1)', [b])
   assert.deepEqual(ler(await bruto()), ler(b))
   await s.como('vendedor', FECHA, fecha(id, [[a, 1, 0]]))
   await limpar()
-  const { bolsas, bolsa_itens, ...v1 } = { ...b, versao: 1 }
+  const { bolsas, bolsa_itens, grades, ...v1 } = { ...b, versao: 1 }
   v1.produtos = v1.produtos.map(({ em_condicional, ...p }) => p)
   v1.vendas = v1.vendas.map(({ bolsa_id, ...x }) => x)
   v1.movimentos = v1.movimentos.filter(m => !m.bolsa_id).map(({ bolsa_id, ...x }) => x)
   v1.movimento_custos = v1.movimento_custos.filter(c => v1.movimentos.some(m => m.id === c.movimento_id))
   await s.como('dono', 'select restaurar_backup($1)', [v1])
   assert.equal(await fora(s, a), 0)
+}))
+
+// ---------- Grades de tamanho ----------
+const GRADE = 'select salvar_grade($1,$2,$3)'
+const tamanhosDe = async (s, id) => (await s.como('admin', 'select tamanhos from grades where id=$1', [id]))[0]?.tamanhos
+
+test('grades: só dono mexe, todos leem', () => sessao(async s => {
+  const id = uuid()
+  await s.como('dono', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['32', '33', '34']])
+  for (const quem of ['vendedor', 'leitor']) {
+    await s.nega(quem, '42501', GRADE, [uuid(), 'Outra', ['P']])
+    await s.nega(quem, '42501', GRADE, [id, 'Calçados', ['P']])
+    await s.nega(quem, '42501', 'select excluir_grade($1)', [id])
+    await s.nega(quem, '42501', `update grades set tamanhos = '{X}'`)
+    assert.ok((await s.como(quem, 'select id from grades where id=$1', [id])).length)
+  }
+  await s.nega('pendente', '42501', GRADE, [uuid(), 'Outra', ['P']])
+  assert.equal((await s.como('pendente', 'select * from grades')).length, 0)
+  await s.nega('anonimo', '42501', 'select * from grades')
+  await s.como('mantenedor', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['32', '33', '34', '35']])
+  assert.deepEqual(await tamanhosDe(s, id), ['32', '33', '34', '35'])
+}))
+
+test('grade recusa tamanho repetido, meio número e nome repetido', () => sessao(async s => {
+  const id = uuid(), nome = 'Roupas ' + id.slice(0, 8)
+  await s.como('dono', GRADE, [id, nome, [' PP ', 'P', 'GG2']])
+  assert.deepEqual(await tamanhosDe(s, id), ['PP', 'P', 'GG2'])
+  await s.nega('dono', /repetido/, GRADE, [uuid(), 'Outra', ['P', 'M', 'p']])
+  await s.nega('dono', /Meio número/, GRADE, [uuid(), 'Outra', ['34', '34,5']])
+  await s.nega('dono', /Meio número/, GRADE, [uuid(), 'Outra', ['34.5']])
+  await s.nega('dono', /em branco/, GRADE, [uuid(), 'Outra', ['P', ' ']])
+  await s.nega('dono', /de 1 a 60/, GRADE, [uuid(), 'Outra', []])
+  await s.nega('dono', /Já existe uma grade/, GRADE, [uuid(), nome.toUpperCase(), ['P']])
+  await s.como('dono', GRADE, [id, nome, ['P']]) // a própria grade pode manter o nome
+  assert.deepEqual(await tamanhosDe(s, id), ['P'])
+}))
+
+test('excluir grade não muda as peças', () => sessao(async s => {
+  const id = uuid(), marca = uuid()
+  await s.como('dono', GRADE, [id, 'Calçados ' + id.slice(0, 8), ['35', '36']])
+  await s.como('dono', CAD, [{ nome: 'Tênis', marca, preco: 100 }, JSON.stringify([{ cor: 'Preto', tamanho: '35', sku: uuid(), qtd: 2 }])])
+  await s.como('dono', 'select excluir_grade($1)', [id])
+  assert.equal(await tamanhosDe(s, id), undefined)
+  assert.deepEqual(await s.como('admin', 'select tamanho, qtd from produtos where marca=$1', [marca]), [{ tamanho: '35', qtd: 2 }])
+  await s.nega('dono', /não encontrada/, 'select excluir_grade($1)', [id])
 }))
 
 // ---------- Ao mesmo tempo: cada pessoa em sua própria conexão ----------

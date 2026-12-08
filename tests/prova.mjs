@@ -14,6 +14,11 @@ const ESTRAGOS = [
   ['dono mexe no admin', 'public.salvar_perfil', ` and papel <> 'admin'`, '', /not ok .*ninguém vê, muda nem cria admin/],
   ['reenvio fecha a bolsa de novo', 'public.fechar_bolsa', 'if found and v_bolsa = p_bolsa then return; end if;', '', /not ok .*reenviar a bolsa/],
   ['peça na bolsa some da conta', 'privado.mover', "in ('condicional','retorno') then p_delta", "in ('condicional','retorno') then 0", /not ok .*3 peças, 2 devolvidas/],
+  ['vendedor mexe nas grades', 'public.salvar_grade', `perform privado.exigir('dono');`, 'null;', /not ok .*só dono mexe/],
+  ['grade aceita meio número', 'public.salvar_grade', "t ~ '[.,]'", 'false', /not ok .*meio número/],
+  ['grade aceita tamanho repetido', 'public.salvar_grade', 'count(distinct lower(t))', 'count(t)', /not ok .*recusa tamanho repetido/],
+  ['cadastro usa a mesma quantidade em tudo', 'public.cadastrar_produtos', 'r.qtd::int', '1', /not ok .*cada cor e tamanho com a sua quantidade/],
+  ['cadastro aceita cor repetida', 'public.cadastrar_produtos', 'having count(*) > 1', 'having false', /not ok .*cor repetida não grava/],
   ['estorno tira de novo', 'privado.estornar_um', '-m.delta', 'm.delta', /not ok .*estorno desfaz/],
 ]
 const c = new pg.Client({ connectionString: url })
