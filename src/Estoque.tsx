@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
+import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixarCsv, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
 import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
@@ -25,13 +25,7 @@ export function Estoque() {
 
   function csv() {
     const cab = ['SKU', 'Modelo', 'Marca', 'Cor', 'Tamanho', 'Categoria', 'Coleção', 'Quantidade', 'Em condicional', 'Mínimo', 'Preço', 'Local', ...(dono ? ['Custo', 'Fornecedor'] : [])]
-    const cel = (v: unknown) => {
-      let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '')
-      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s // a planilha não executa o texto como fórmula
-      return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
-    }
-    const linhas = lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.em_condicional, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])].map(cel).join(';'))
-    baixar(`estoque-${hoje()}.csv`, '﻿' + cab.join(';') + '\n' + linhas.join('\n'), 'text/csv')
+    baixarCsv(`estoque-${hoje()}.csv`, cab, lista.map(p => [p.sku, p.nome, p.marca, p.cor, p.tamanho, p.categoria, p.colecao, p.qtd, p.em_condicional, p.minimo, p.preco, p.local, ...(dono ? [p.custo, p.fornecedor] : [])]))
   }
 
   // Abre a edição no primeiro tamanho da cor. Na janela dá para trocar o tamanho.

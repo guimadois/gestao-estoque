@@ -481,6 +481,66 @@ test('backup guarda a bolsa aberta e o antigo ainda restaura', () => sessao(asyn
   assert.equal(await fora(s, a), 0)
 }))
 
+// ---------- Histórico: entradas, saídas e planilha ----------
+const FILTRO = `${HOJE}, $1::text, $2::text[], $3::text, $4::boolean`
+/** Uma peça com todos os tipos de movimento: entrada, venda estornada, devolução, ajuste e bolsa. */
+async function historicoCompleto(s) {
+  const [a] = await pecas(s, 1), venda1 = uuid(), bolsa = uuid()
+  const [{ sku }] = await s.como('admin', 'select sku from produtos where id=$1', [a])
+  await s.como('vendedor', VENDA, venda([[a, 2]], { id: venda1, desconto: 10 }))
+  await s.como('vendedor', MOV, mov(a, 'devolucao', 1, 90))
+  await s.como('dono', MOV, mov(a, 'ajuste', 5))
+  await s.como('vendedor', ABRE, abre([[a, 1]], { id: bolsa }))
+  await s.como('vendedor', FECHA, fecha(bolsa, [[a, 1, 0]]))
+  const [m] = await s.como('admin', 'select id from movimentos where venda_id=$1', [venda1])
+  await s.como('dono', 'select estornar($1,$2)', [m.id, ''])
+  return sku
+}
+const tipos = rs => rs.map(r => r.tipo).sort()
+const num = v => (v === null ? null : Number(v))
+
+test('histórico: entradas e saídas pelo sinal, com resumo e filtros', () => sessao(async s => {
+  const sku = await historicoCompleto(s)
+  const lista = (quem, sentido, ts = null, sem = false) => s.como(quem, `select * from historico(${FILTRO})`, [sentido, ts, sku, sem])
+  assert.deepEqual(tipos(await lista('leitor', 'entrada')), ['devolucao', 'entrada', 'estorno', 'retorno'])
+  assert.deepEqual(tipos(await lista('leitor', 'saida')), ['ajuste', 'condicional', 'saida'])
+  assert.equal((await lista('leitor', null)).length, 7)
+  assert.deepEqual(tipos(await lista('leitor', null, ['ajuste', 'retorno'])), ['ajuste', 'retorno'])
+  assert.deepEqual(tipos(await lista('leitor', null, null, true)), ['ajuste', 'condicional', 'devolucao', 'entrada', 'retorno'])
+  assert.equal((await lista('pendente', null)).length, 0)
+  await s.nega('anonimo', '42501', `select * from historico(${FILTRO})`, [null, null, sku, false])
+  // Fora do período não aparece.
+  assert.equal((await s.como('dono', `select * from historico(current_date + 1, current_date + 2, null, null, $1, false)`, [sku])).length, 0)
+  const resumo = async (sentido, sem = false) => (await s.como('leitor', `select resumo_historico(${FILTRO}) r`, [sentido, null, sku, sem]))[0].r
+  assert.deepEqual(await resumo(null), { entraram: 14, sairam: 7, linhas: 7 })
+  assert.deepEqual(await resumo('entrada'), { entraram: 14, sairam: 0, linhas: 4 })
+  assert.deepEqual(await resumo(null, true), { entraram: 12, sairam: 5, linhas: 5 })
+}))
+
+test('planilha do histórico: custo só para o dono, leitor não exporta', () => sessao(async s => {
+  const sku = await historicoCompleto(s)
+  const exportar = async quem => Object.fromEntries((await s.como(quem, `select * from exportar_historico(${FILTRO})`, [null, null, sku, false]))
+    .map(r => [r.tipo, { delta: r.delta, valor: num(r.valor), custo: num(r.custo), total: num(r.custo_total), cliente: r.cliente, pagamento: r.pagamento, estornado: r.estornado }]))
+  const d = await exportar('dono')
+  assert.deepEqual(d.saida, { delta: -2, valor: 190, custo: 40, total: -80, cliente: '', pagamento: 'pix', estornado: true })
+  assert.deepEqual(d.estorno, { delta: 2, valor: -190, custo: 40, total: 80, cliente: '', pagamento: 'pix', estornado: false })
+  assert.deepEqual(d.devolucao, { delta: 1, valor: -90, custo: 40, total: 40, cliente: '', pagamento: '', estornado: false })
+  assert.deepEqual(d.entrada, { delta: 10, valor: null, custo: 40, total: 400, cliente: '', pagamento: '', estornado: false })
+  // Condicional, retorno e ajuste só movem peças.
+  for (const t of ['condicional', 'retorno', 'ajuste']) { assert.equal(d[t].valor, null); assert.equal(d[t].custo, null); assert.equal(d[t].total, null) }
+  assert.equal(d.condicional.cliente, 'Cliente fictícia')
+  assert.deepEqual(await exportar('mantenedor'), d)
+  const v = await exportar('vendedor')
+  assert.equal(Object.keys(v).length, 7)
+  for (const r of Object.values(v)) { assert.equal(r.custo, null); assert.equal(r.total, null) }
+  assert.equal(v.saida.valor, 190); assert.equal(v.condicional.cliente, 'Cliente fictícia')
+  for (const quem of ['leitor', 'pendente', 'anonimo']) await s.nega(quem, '42501', `select * from exportar_historico(${FILTRO})`, [null, null, sku, false])
+  // Páginas pelo último id recebido.
+  const ids = (await s.como('dono', `select id from exportar_historico(${FILTRO})`, [null, null, sku, false])).map(r => Number(r.id))
+  const resto = await s.como('dono', `select id from exportar_historico(${FILTRO}, $5)`, [null, null, sku, false, ids[2]])
+  assert.deepEqual(resto.map(r => Number(r.id)), ids.slice(3))
+}))
+
 // ---------- Grades de tamanho ----------
 const GRADE = 'select salvar_grade($1,$2,$3)'
 const tamanhosDe = async (s, id) => (await s.como('admin', 'select tamanhos from grades where id=$1', [id]))[0]?.tamanhos
