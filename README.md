@@ -55,7 +55,7 @@ caracteres; guarde num gerenciador de senhas, não no repositório).
 
 - `npm run teste:migrar` aplica no banco de teste as migrations que faltam. Rode antes de testar um PR
   que traz migration nova. Os previews de PRs mais antigos podem deixar de funcionar.
-- `npm run teste:dados` aplica as migrations, **apaga** peças, vendas, encomendas, bolsas, fotos e contas
+- `npm run teste:dados` aplica as migrations, **apaga** peças, clientes, vendas, encomendas, bolsas, fotos e contas
   do banco de teste e recria as mesmas contas e dados fictícios do ambiente local. As grades de tamanho
   ficam como estão.
 

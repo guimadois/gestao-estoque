@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { definirGrades, diasDeAtraso, ordem, paraCampo, porNome, sb, tudo, type Bolsa, type BolsaItem, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
+import { definirGrades, diasDeAtraso, ordem, paraCampo, porNome, sb, tudo, type Bolsa, type BolsaItem, type Cliente, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
 import { AppCtx, type Item } from './ui'
 import { Menu, useRecolhido, type Aba, type ItemMenu } from './Menu'
 import { Entrar, NovaSenha } from './Entrar'
 import { Estoque } from './Estoque'
 import { Venda } from './Venda'
 import { Condicionais } from './Condicionais'
+import { Clientes } from './Clientes'
 import { Movimentos, VISTAS_HISTORICO, type VistaHistorico } from './Movimentos'
 import { Encomendas, Reposicao } from './Encomendas'
 import { Relatorios } from './Relatorios'
@@ -73,6 +74,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   const [encomendas, setEncomendas] = useState<Encomenda[]>([])
   const [bolsas, setBolsas] = useState<Bolsa[]>([])
   const [grades, setGrades] = useState<Grade[]>([])
+  const [clientes, setClientes] = useState<Cliente[]>([])
   const [versao, setVersao] = useState(0)
   const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState(false)
@@ -84,13 +86,14 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   const recarregar = useCallback(async () => {
     const n = ++pedido.current
     try {
-      const [ps, cs, es, bs, bi, gs] = await Promise.all([
+      const [ps, cs, es, bs, bi, gs, cl] = await Promise.all([
         tudo<Produto>('produtos'),
         dono ? tudo<{ produto_id: string; custo: number; fornecedor: string }>('produto_custos', 'produto_id') : [],
         vende ? tudo<Encomenda>('encomendas') : [],
         vende ? tudo<Omit<Bolsa, 'itens'>>('bolsas') : [],
         vende ? tudo<BolsaItem>('bolsa_itens') : [],
         tudo<Grade>('grades'),
+        vende ? tudo<Cliente>('clientes') : [],
       ])
       if (n !== pedido.current) return
       // Antes de ordenar: a ordem dos tamanhos vem das grades.
@@ -100,7 +103,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
       const itens = new Map<string, BolsaItem[]>()
       bi.forEach(i => itens.set(i.bolsa_id, [...(itens.get(i.bolsa_id) || []), i]))
       setBolsas(bs.map(b => ({ ...b, itens: itens.get(b.id) || [] })))
-      setEncomendas(es); setErro(false); setVersao(v => v + 1)
+      setClientes(cl); setEncomendas(es); setErro(false); setVersao(v => v + 1)
     } catch { if (n === pedido.current) setErro(true) }
   }, [dono, vende])
 
@@ -109,7 +112,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     let t: ReturnType<typeof setTimeout>
     const depois = () => { clearTimeout(t); t = setTimeout(recarregar, 400) }
     const canal = sb.channel('estoque')
-    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
+    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades', 'clientes']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
     canal.subscribe()
     const voltar = () => { if (!document.hidden) depois() }
     document.addEventListener('visibilitychange', voltar)
@@ -129,6 +132,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     ...(vende ? [{ aba: 'venda', texto: 'Venda', grupo: 'Dia a dia', conta: carrinho.length } as ItemMenu] : []),
     { aba: 'movimentos', texto: 'Histórico', grupo: 'Dia a dia', sub: [{ aba: 'entradas', texto: 'Entradas' }, { aba: 'saidas', texto: 'Saídas' }, { aba: 'movimentos', texto: 'Consolidado' }] },
     ...(vende ? [{ aba: 'condicionais', texto: 'Condicionais', grupo: 'Dia a dia', conta: atrasadas } as ItemMenu] : []),
+    ...(vende ? [{ aba: 'clientes', texto: 'Clientes', grupo: 'Dia a dia' } as ItemMenu] : []),
     ...(vende ? [{ aba: 'encomendas', texto: 'Encomendas', grupo: 'Compras', conta: abertas } as ItemMenu] : []),
     { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
     { aba: 'relatorios', texto: 'Relatórios', grupo: 'Gestão' },
@@ -137,7 +141,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
   ]
   const ir = (a: Aba) => { setAba(a); window.scrollTo(0, 0) }
   return (
-    <AppCtx.Provider value={{ perfil, loja, produtos: produtos || [], encomendas, bolsas, grades, versao, dono, vende, recarregar, recarregarLoja, avisar, carrinho, setCarrinho, vender }}>
+    <AppCtx.Provider value={{ perfil, loja, produtos: produtos || [], encomendas, bolsas, grades, clientes, versao, dono, vende, recarregar, recarregarLoja, avisar, carrinho, setCarrinho, vender }}>
       <div className={recolhido ? 'recolhido' : undefined}>
       <Menu itens={itens} aba={aba} ir={ir} loja={loja} perfil={perfil} recolhido={recolhido} alternar={alternar} />
       <div className="conteudo">
@@ -148,6 +152,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
           {aba === 'venda' && <Venda />}
           {VISTAS_HISTORICO.includes(aba as VistaHistorico) && <Movimentos vista={aba as VistaHistorico} ir={ir} />}
           {aba === 'condicionais' && <Condicionais />}
+          {aba === 'clientes' && vende && <Clientes />}
           {aba === 'encomendas' && <Encomendas />}
           {aba === 'reposicao' && <Reposicao />}
           {aba === 'relatorios' && <Relatorios />}
