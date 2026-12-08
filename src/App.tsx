@@ -10,6 +10,7 @@ import { Condicionais } from './Condicionais'
 import { Movimentos } from './Movimentos'
 import { Encomendas, Reposicao } from './Encomendas'
 import { Relatorios } from './Relatorios'
+import { Financeiro } from './Financeiro'
 import { Ajustes } from './Ajustes'
 
 const PADRAO: Loja = { nome: 'Gestão de estoque', cor: '#2346c7', logo: null }
@@ -131,6 +132,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     ...(vende ? [{ aba: 'encomendas', texto: 'Encomendas', grupo: 'Compras', conta: abertas } as ItemMenu] : []),
     { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
     { aba: 'relatorios', texto: 'Relatórios', grupo: 'Gestão' },
+    ...(dono ? [{ aba: 'financeiro', texto: 'Financeiro', grupo: 'Gestão' } as ItemMenu] : []),
     { aba: 'ajustes', texto: dono ? 'Ajustes' : 'Conta', grupo: 'Gestão' },
   ]
   const ir = (a: Aba) => { setAba(a); window.scrollTo(0, 0) }
@@ -149,6 +151,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
           {aba === 'encomendas' && <Encomendas />}
           {aba === 'reposicao' && <Reposicao />}
           {aba === 'relatorios' && <Relatorios />}
+          {aba === 'financeiro' && dono && <Financeiro />}
           {aba === 'ajustes' && <Ajustes />}
         </>}
       </main></div></div>

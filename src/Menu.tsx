@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Settings, ShoppingBag, Shirt, Truck, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Settings, ShoppingBag, Shirt, Truck, Wallet, X, type LucideIcon } from 'lucide-react'
 import { fotoUrl, PAPEIS, type Loja, type Perfil } from './lib'
 
-export type Aba = 'estoque' | 'venda' | 'movimentos' | 'condicionais' | 'encomendas' | 'reposicao' | 'relatorios' | 'ajustes'
+export type Aba = 'estoque' | 'venda' | 'movimentos' | 'condicionais' | 'encomendas' | 'reposicao' | 'relatorios' | 'financeiro' | 'ajustes'
 export type ItemMenu = { aba: Aba; texto: string; grupo: string; conta?: number }
 
-export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, condicionais: HandHeart, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, ajustes: Settings }
+export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, condicionais: HandHeart, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, financeiro: Wallet, ajustes: Settings }
 
 export function Icone({ aba }: { aba: Aba }) {
   const I = ICONES[aba]
