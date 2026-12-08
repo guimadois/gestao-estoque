@@ -11,14 +11,15 @@ export type Produto = {
   arquivado: boolean; em_condicional: number; custo?: number; fornecedor?: string
 }
 export type Grade = { id: string; nome: string; tamanhos: string[] }
+export type Cliente = { id: string; nome: string; telefone: string | null; cpf: string | null; email: string | null; excluido: boolean; criado_em: string }
 export type Encomenda = {
   id: string; produto_id: string | null; marca: string; nome: string; cor: string; tamanho: string; qtd: number
-  cliente: string; obs: string; status: 'apedir' | 'pedido' | 'recebido'
+  cliente: string; cliente_id: string | null; obs: string; status: 'apedir' | 'pedido' | 'recebido'
   criada_em: string; pedida_em: string | null; recebida_em: string | null
 }
 export type BolsaItem = { id: string; bolsa_id: string; produto_id: string; qtd: number; preco: number; devolvida: number; vendida: number }
 export type Bolsa = {
-  id: string; cliente: string; telefone: string; saida: string; prazo: string
+  id: string; cliente: string; cliente_id: string | null; telefone: string; saida: string; prazo: string
   aberta_por_nome: string; fechada_em: string | null; fechada_por_nome: string | null; itens: BolsaItem[]
 }
 export type Movimento = {
@@ -83,6 +84,16 @@ export const casa = (p: Produto, q: string) => {
   const t = [p.nome, p.cor, p.sku, p.tamanho, p.colecao, p.marca].join(' ').toLowerCase()
   return q.trim().toLowerCase().split(/\s+/).every(x => t.includes(x))
 }
+export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Busca por parte do nome (sem acento) ou, se só tiver números, por parte do telefone. */
+export function casaCliente(c: Cliente, q: string) {
+  const t = semAcento(q).trim()
+  if (/^[\d\s().+-]+$/.test(t)) return (c.telefone || '').replace(/\D/g, '').includes(t.replace(/\D/g, ''))
+  const n = semAcento(c.nome)
+  return t.split(/\s+/).every(w => n.includes(w))
+}
+export const porNomeCliente = (a: Cliente, b: Cliente) => a.nome.localeCompare(b.nome, 'pt-BR')
+export const cpfFormatado = (c: string) => `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`
 export const fotoUrl = (f: string | null) => (f ? sb.storage.from('fotos').getPublicUrl(f).data.publicUrl : '')
 
 const slug = (s: string, n: number) =>

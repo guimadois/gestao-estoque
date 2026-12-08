@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { brl, dataCurta, diasAtras, hoje, inteiro, msgErro, paraCampo, rotulo, rpc, situacao, valor, type Encomenda, type Produto, type Relatorio } from './lib'
+import { EscolheCliente } from './Clientes'
 import { Campo, EscolhePeca, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const ST = { apedir: 'A pedir', pedido: 'Pedido feito', recebido: 'Recebida' }
-const dadosDe = (e: Encomenda, status: string) => ({ produto_id: e.produto_id || '', marca: e.marca, nome: e.nome, cor: e.cor, tamanho: e.tamanho, qtd: e.qtd, cliente: e.cliente, obs: e.obs, status })
+const dadosDe = (e: Encomenda, status: string) => ({ produto_id: e.produto_id || '', marca: e.marca, nome: e.nome, cor: e.cor, tamanho: e.tamanho, qtd: e.qtd, cliente: e.cliente, cliente_id: e.cliente_id, obs: e.obs, status })
 
 export function Encomendas() {
   const { encomendas, produtos, dono, recarregar, avisar, loja } = useApp()
@@ -45,9 +46,10 @@ export function Encomendas() {
 }
 
 function EncForm({ enc, fechar }: { enc?: Encomenda; fechar: () => void }) {
-  const { produtos, recarregar, avisar } = useApp()
+  const { produtos, clientes, recarregar, avisar } = useApp()
   const id = useRef(enc?.id || crypto.randomUUID())
-  const [f, setF] = useState({ produto_id: enc?.produto_id || '', marca: enc?.marca || '', nome: enc?.nome || '', cor: enc?.cor || '', tamanho: enc?.tamanho || '', qtd: String(enc?.qtd || 1), cliente: enc?.cliente || '', obs: enc?.obs || '', status: enc?.status || 'apedir' })
+  const [f, setF] = useState({ produto_id: enc?.produto_id || '', marca: enc?.marca || '', nome: enc?.nome || '', cor: enc?.cor || '', tamanho: enc?.tamanho || '', qtd: String(enc?.qtd || 1), cliente: enc?.cliente || '', cliente_id: enc?.cliente_id || '', obs: enc?.obs || '', status: enc?.status || 'apedir' })
+  const [cli, setCli] = useState(() => clientes.find(c => c.id === enc?.cliente_id) || null)
   const [apagar, setApagar] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   const preso = !!f.produto_id
@@ -66,7 +68,10 @@ function EncForm({ enc, fechar }: { enc?: Encomenda; fechar: () => void }) {
       <Campo label="Tamanho"><EscolheTamanho valor={f.tamanho} mudar={t => setF({ ...f, tamanho: t })} disabled={preso} /></Campo>
       <Campo label="Quantidade"><input {...campo('qtd')} inputMode="numeric" /></Campo>
       <Campo label="Situação"><select {...campo('status')}><option value="apedir">A pedir</option><option value="pedido">Pedido feito</option></select></Campo>
-      <Campo label="Cliente (opcional)"><input {...campo('cliente')} maxLength={80} /></Campo><Campo label="Observação"><input {...campo('obs')} maxLength={140} /></Campo>
+      <Campo label="Observação" largo><input {...campo('obs')} maxLength={140} /></Campo>
+      {/* Encomenda de antes do cadastro guarda só o nome: ele continua até alguém escolher um cliente. */}
+      <EscolheCliente label="Cliente (opcional)" valor={cli} mudar={c => { setCli(c); setF(x => ({ ...x, cliente_id: c?.id || '', cliente: c?.nome || '' })) }}
+        vazio={!f.cliente_id && f.cliente ? `Registrada para “${f.cliente}”, sem cadastro.` : undefined} />
     </div></Janela>
 }
 

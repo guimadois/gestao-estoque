@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { brl, casa, dataIso, hoje, inteiro, msgErro, PAGAMENTOS, rotulo, rpc, valor } from './lib'
+import { brl, casa, dataIso, hoje, inteiro, msgErro, PAGAMENTOS, rotulo, rpc, valor, type Cliente } from './lib'
+import { EscolheCliente } from './Clientes'
 import { Campo, Foto, Titulo, useApp, Vazio } from './ui'
 
 export function Venda() {
   const { produtos, carrinho, setCarrinho, vender, recarregar, avisar } = useApp()
   const [q, setQ] = useState(''), [pag, setPag] = useState('pix'), [desc, setDesc] = useState('')
-  const [cliente, setCliente] = useState(''), [obs, setObs] = useState(''), [data, setData] = useState(hoje())
+  const [cliente, setCliente] = useState<Cliente | null>(null), [obs, setObs] = useState(''), [data, setData] = useState(hoje())
   const [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
   // Mesmo código até dar certo: reenviar a venda não desconta duas vezes.
   const id = useRef(crypto.randomUUID())
@@ -27,9 +28,9 @@ export function Venda() {
     if (Number.isNaN(d) || total < 0) return setErro('O desconto não pode passar do total da venda.')
     setOcupado(true)
     try {
-      await rpc('registrar_venda', { p_id: id.current, p_itens: itens.map(i => ({ produto_id: i.produto_id, qtd: inteiro(i.qtd), preco: valor(i.preco) })), p_pagamento: pag, p_desconto: d, p_cliente: cliente.trim(), p_motivo: obs.trim(), p_data: dataIso(data) })
+      await rpc('registrar_venda', { p_id: id.current, p_itens: itens.map(i => ({ produto_id: i.produto_id, qtd: inteiro(i.qtd), preco: valor(i.preco) })), p_pagamento: pag, p_desconto: d, p_cliente: cliente?.nome || '', p_cliente_id: cliente?.id || null, p_motivo: obs.trim(), p_data: dataIso(data) })
       id.current = crypto.randomUUID()
-      setCarrinho(() => []); setDesc(''); setCliente(''); setObs(''); setQ(''); setData(hoje())
+      setCarrinho(() => []); setDesc(''); setCliente(null); setObs(''); setQ(''); setData(hoje())
       avisar(`Venda de ${brl(total)} registrada`); await recarregar()
     } catch (e) { setErro(msgErro(e)) } finally { setOcupado(false) }
   }
@@ -50,7 +51,7 @@ export function Venda() {
       <section className="caixa">
         <Campo label="Pagamento"><select value={pag} onChange={e => setPag(e.target.value)}>{Object.entries(PAGAMENTOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
         <Campo label="Desconto (R$)"><input inputMode="decimal" value={desc} onChange={e => setDesc(e.target.value)} placeholder="0,00" /></Campo>
-        <Campo label="Cliente (opcional)"><input value={cliente} onChange={e => setCliente(e.target.value)} maxLength={80} /></Campo>
+        <EscolheCliente label="Cliente (opcional)" valor={cliente} mudar={setCliente} />
         <Campo label="Observação, visível a toda a equipe"><input value={obs} onChange={e => setObs(e.target.value)} maxLength={140} /></Campo>
         <Campo label="Data"><input type="date" value={data} max={hoje()} onChange={e => setData(e.target.value)} /></Campo>
         <p className="total"><span>Total</span><strong>{brl(total)}</strong></p>
