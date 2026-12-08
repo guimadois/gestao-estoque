@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixar, inteiro, paraCampo, pendente, rotulo, rpc, sb, situacao, SIT, valor, type Produto } from './lib'
 import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
+type Abrir = { id?: Produto; base?: Produto; grade?: boolean }
 type Bloco = { chave: string; cor: string; qtds: Record<string, string>; fora: string[] }
 const UNICO = 'unico'
 const novoBloco = (cor: string): Bloco => ({ chave: crypto.randomUUID(), cor, qtds: {}, fora: [] })
@@ -12,7 +14,7 @@ export function Estoque() {
   const { produtos, bolsas, dono, vende, vender } = useApp()
   const [q, setQ] = useState(''), [marca, setMarca] = useState(''), [cat, setCat] = useState(''), [tam, setTam] = useState(''), [sit, setSit] = useState('')
   const [modo, setModo] = useState<'grade' | 'lista'>('grade')
-  const [form, setForm] = useState<{ id?: Produto; base?: Produto } | null>(null)
+  const [form, setForm] = useState<Abrir | null>(null)
   const [entrada, setEntrada] = useState<Produto | null>(null)
   const lista = produtos.filter(p => casa(p, q) && (!marca || p.marca === marca) && (!cat || p.categoria === cat) && (!tam || p.tamanho === tam) && (!sit || situacao(p) === sit))
   const soma = (f: (p: Produto) => number) => lista.reduce((a, p) => a + f(p), 0)
@@ -32,6 +34,8 @@ export function Estoque() {
     baixar(`estoque-${hoje()}.csv`, '﻿' + cab.join(';') + '\n' + linhas.join('\n'), 'text/csv')
   }
 
+  // Abre a edição no primeiro tamanho da cor. Na janela dá para trocar o tamanho.
+  const editarCor = (ps: Produto[], cor: string) => setForm({ id: ps.filter(p => p.cor === cor).sort((a, b) => compararTam(a.tamanho, b.tamanho))[0], grade: true })
   const grupos = new Map<string, Produto[]>()
   lista.forEach(p => { const k = p.nome + '|' + p.marca; grupos.set(k, [...(grupos.get(k) || []), p]) })
   return <>
@@ -52,13 +56,15 @@ export function Estoque() {
     {!produtos.length ? <Vazio>Nenhuma peça cadastrada.{dono && <button className="forte" onClick={() => setForm({})}>Cadastrar a primeira</button>}</Vazio>
       : !lista.length ? <Vazio>Nenhuma peça com esses filtros.</Vazio>
       : modo === 'grade' ? <>
-        {vende && <p className="dica">Toque em um número para pôr a peça na venda.{dono && ' Toque na cor para editar.'}</p>}
+        {vende && <p className="dica">Toque em um número para pôr a peça na venda.{dono && ' Toque no lápis para editar.'}</p>}
         <div className="modelos">{[...grupos.values()].map(ps => {
           const tams = [...new Set(ps.map(p => p.tamanho))].sort(compararTam), cores = [...new Set(ps.map(p => p.cor))]
           return <section className="modelo" key={ps[0].id}>
             <header><Foto foto={ps.find(p => p.foto)?.foto || null} nome={ps[0].nome} /><div><h2>{ps[0].nome}</h2><p>{ps[0].marca}</p><p><strong>{ps.reduce((a, p) => a + p.qtd, 0)}</strong> peças</p></div></header>
             <div className="rola"><table className="grade"><thead><tr><td />{tams.map(t => <th key={t} scope="col">{t || 'Único'}</th>)}</tr></thead>
-              <tbody>{cores.map(cor => <tr key={cor}><th scope="row">{dono ? <button className="leve" onClick={() => setForm({ id: ps.find(p => p.cor === cor) })}>{cor || 'Sem cor'}</button> : cor || 'Sem cor'}</th>
+              <tbody>{cores.map(cor => <tr key={cor}><th scope="row">{dono ? <div className="cor">
+                <button className="leve" onClick={() => editarCor(ps, cor)}>{cor || 'Sem cor'}</button>
+                <button className="lapis" aria-label={`Editar ${ps[0].nome}, ${cor || 'sem cor'}`} title="Editar" onClick={() => editarCor(ps, cor)}><Pencil aria-hidden="true" /></button></div> : cor || 'Sem cor'}</th>
                 {tams.map(t => { const p = ps.find(x => x.cor === cor && x.tamanho === t)
                   if (!p) return <td key={t} className="sem">–</td>
                   const s = situacao(p), dica = `${rotulo(p)}: ${p.qtd} em estoque, ${SIT[s].toLowerCase()}`
@@ -71,19 +77,20 @@ export function Estoque() {
           <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
           <div className="dado"><strong>{brl(p.preco)}</strong>{dono && <small>custo {brl(p.custo || 0)}{mg !== null && `, margem ${mg}%`}</small>}</div>
           <div className="acoes">{vende && <button className="forte" disabled={p.qtd <= 0} onClick={() => vender(p)}>Vender</button>}{dono && <><button onClick={() => setEntrada(p)}>Entrada</button><button onClick={() => setForm({ id: p })}>Editar</button></>}</div></li> })}</ul>}
-    {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
+    {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} trocaTam={form.grade} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
     {entrada && <MovimentoForm tipo="entrada" peca={entrada.id} fechar={() => setEntrada(null)} />}
   </>
 }
 
-function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produto; fechar: () => void; abrir: (f: { id?: Produto; base?: Produto }) => void }) {
+function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; base?: Produto; trocaTam?: boolean; fechar: () => void; abrir: (f: Abrir) => void }) {
   const { produtos, grades, recarregar, avisar } = useApp()
   const o = peca || base
-  const [f, setF] = useState({
+  const [inicio] = useState(() => ({
     nome: o?.nome || '', marca: o?.marca || '', categoria: o?.categoria || '', colecao: o?.colecao || '', local: o?.local || '', fornecedor: o?.fornecedor || '',
     minimo: String(o?.minimo ?? 2), custo: paraCampo(o?.custo), preco: paraCampo(o?.preco),
     cor: peca?.cor || '', tamanho: peca?.tamanho || '', sku: peca?.sku || '',
-  })
+  }))
+  const [f, setF] = useState(inicio)
   const [tams, setTams] = useState<string[]>([])
   // Começa na última grade usada: quem cadastra calçados costuma cadastrar vários seguidos.
   // '' = ainda não escolheu, UNICO = peça sem tamanho.
@@ -111,6 +118,15 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
   const [naCor, setNaCor] = useState(true)
   const [excluir, setExcluir] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
+  // Aberta pela grade: os outros tamanhos desta mesma cor, para trocar sem fechar a janela.
+  const irmas = peca && trocaTam ? produtos.filter(p => p.nome === peca.nome && p.marca === peca.marca && p.cor === peca.cor).sort((a, b) => compararTam(a.tamanho, b.tamanho)) : []
+  const mudou = arquivo !== null || foto !== (o?.foto || null) || (Object.keys(inicio) as (keyof typeof f)[]).some(k => f[k] !== inicio[k])
+  function trocarTam(id: string) {
+    const p = irmas.find(x => x.id === id)
+    if (!p || p.id === peca?.id) return
+    if (mudou && !confirm('As mudanças desta peça ainda não foram salvas. Trocar de tamanho e descartar as mudanças?')) return
+    abrir({ id: p, grade: true })
+  }
   const n = variacoes.length
   const lucro = valor(f.preco) - valor(f.custo)
 
@@ -145,6 +161,8 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
     <p>{rotulo(peca)} sai do estoque{peca.qtd > 0 && <> com <strong>{peca.qtd}</strong> unidades</>}. O histórico continua guardado.</p></Janela>
   return <Janela titulo={peca ? 'Editar peça' : base ? `Nova variação de ${base.nome}` : 'Cadastrar peça'} fechar={fechar} salvar={salvar} botao={peca ? 'Salvar peça' : 'Cadastrar peça'}
     extra={peca && <><button type="button" className="leve perigo-t" onClick={() => setExcluir(true)}>Excluir</button><button type="button" className="leve" onClick={() => abrir({ base: peca })}>Nova variação</button></>}>
+    {irmas.length > 1 && <Campo label="Tamanho em edição"><select value={peca!.id} onChange={e => trocarTam(e.target.value)}>
+      {irmas.map(p => <option key={p.id} value={p.id}>{p.tamanho || 'Sem tamanho'}{p.sku && ` (${p.sku})`}</option>)}</select></Campo>}
     <div className="campos">
       <Campo label="Modelo"><input {...campo('nome')} maxLength={120} placeholder="Legging cós alto" /></Campo>
       <Campo label="Marca"><input {...campo('marca')} maxLength={60} list="marcas" /></Campo>
