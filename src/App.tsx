@@ -12,6 +12,7 @@ import { Movimentos, VISTAS_HISTORICO, type VistaHistorico } from './Movimentos'
 import { Encomendas, Reposicao } from './Encomendas'
 import { Relatorios } from './Relatorios'
 import { Financeiro } from './Financeiro'
+import { Gastos } from './Gastos'
 import { Ajustes } from './Ajustes'
 
 const PADRAO: Loja = { nome: 'Gestão de estoque', cor: '#2346c7', logo: null }
@@ -112,12 +113,12 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     let t: ReturnType<typeof setTimeout>
     const depois = () => { clearTimeout(t); t = setTimeout(recarregar, 400) }
     const canal = sb.channel('estoque')
-    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades', 'clientes', 'recebimentos']) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
+    for (const table of ['produtos', 'encomendas', 'movimentos', 'bolsas', 'bolsa_itens', 'grades', 'clientes', 'recebimentos', ...(dono ? ['eventos', 'gastos', 'categorias_gasto'] : [])]) canal.on('postgres_changes', { event: '*', schema: 'public', table }, depois)
     canal.subscribe()
     const voltar = () => { if (!document.hidden) depois() }
     document.addEventListener('visibilitychange', voltar)
     return () => { clearTimeout(t); sb.removeChannel(canal); document.removeEventListener('visibilitychange', voltar) }
-  }, [recarregar])
+  }, [recarregar, dono])
 
   const vender = (p: Produto) => {
     setCarrinho(c => c.some(i => i.produto_id === p.id)
@@ -137,6 +138,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
     { aba: 'reposicao', texto: 'Reposição', grupo: 'Compras' },
     { aba: 'relatorios', texto: 'Relatórios', grupo: 'Gestão' },
     ...(dono ? [{ aba: 'financeiro', texto: 'Financeiro', grupo: 'Gestão' } as ItemMenu] : []),
+    ...(dono ? [{ aba: 'gastos', texto: 'Gastos', grupo: 'Gestão' } as ItemMenu] : []),
     { aba: 'ajustes', texto: dono ? 'Ajustes' : 'Conta', grupo: 'Gestão' },
   ]
   const ir = (a: Aba) => { setAba(a); window.scrollTo(0, 0) }
@@ -157,6 +159,7 @@ function Painel({ perfil, loja, recarregarLoja }: { perfil: Perfil; loja: Loja; 
           {aba === 'reposicao' && <Reposicao />}
           {aba === 'relatorios' && <Relatorios />}
           {aba === 'financeiro' && dono && <Financeiro />}
+          {aba === 'gastos' && dono && <Gastos />}
           {aba === 'ajustes' && <Ajustes />}
         </>}
       </main></div></div>

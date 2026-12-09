@@ -27,6 +27,12 @@ export type Movimento = {
   preco: number; desconto: number; motivo: string; data: string; usuario_nome: string
   venda_id: string | null; estornado: boolean
 }
+export type CategoriaGasto = { id: string; nome: string; ativa: boolean }
+export type Evento = { id: string; nome: string; data: string; box: string }
+export type Gasto = {
+  id: string; descricao: string; valor: number; data: string; categoria_id: string; evento_id: string | null
+  comprador_id: string | null; comprador_nome: string | null; criado_em: string
+}
 export type Recebimento = {
   id: string; venda_id: string; valor: number; forma: string; data: string; usuario_nome: string
   desfeito: boolean; desfeito_por_nome: string | null
