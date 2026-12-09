@@ -146,3 +146,21 @@ test('data é um dia, sem fuso: último dia do mês à noite fica no mês certo'
   assert.equal((await s.como('dono', `select count(*)::int n from gastos where data >= '2026-11-01' and data < '2026-12-01'`))[0].n, 1)
   assert.equal((await s.como('dono', `select count(*)::int n from gastos where data >= '2026-12-01'`))[0].n, 0)
 }))
+
+test('observação: grava, edita, aceita vazia e recusa mais de 400 caracteres (issue #44)', () => sessao(async s => {
+  const INSERIR = `insert into gastos (descricao, valor, data, categoria_id, comprador_id, obs) values ('gelo', 10, '2026-12-05', ${CATEGORIA}, $1, $2) returning id, obs`
+  // Sem observação, o gasto fica com texto vazio.
+  const [sem] = await s.como('dono', GASTO, gasto())
+  assert.equal((await s.como('dono', 'select obs from gastos where id=$1', [sem.id]))[0].obs, '')
+  // Grava e edita, inclusive no limite de 400 caracteres.
+  const [g] = await s.como('dono', INSERIR, [U.dono, 'nota fiscal 123'])
+  assert.equal(g.obs, 'nota fiscal 123')
+  assert.equal((await s.como('mantenedor', 'update gastos set obs=$2 where id=$1 returning obs', [g.id, 'x'.repeat(400)]))[0].obs.length, 400)
+  assert.equal((await s.como('dono', `update gastos set obs='' where id=$1 returning obs`, [g.id]))[0].obs, '')
+  // Mais de 400 e texto com espaço nas pontas são recusados (check 23514), no insert e no update.
+  await s.nega('dono', '23514', INSERIR, [U.dono, 'x'.repeat(401)])
+  await s.nega('dono', '23514', 'update gastos set obs=$2 where id=$1', [g.id, 'x'.repeat(401)])
+  await s.nega('dono', '23514', INSERIR, [U.dono, ' com espaço '])
+  // Quem não é dono nem admin não grava a observação.
+  await s.nega('vendedor', '42501', INSERIR, [U.vendedor, 'oi'])
+}))
