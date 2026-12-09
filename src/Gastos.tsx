@@ -85,7 +85,7 @@ function Lancamentos({ gastos, eventos, categorias, pessoas, carregar, avisar }:
       <p className="dica">{lista.length} {lista.length === 1 ? 'gasto' : 'gastos'}, total {brl(soma(lista))}</p>
       <ul className="linhas">{lista.map(g => <li key={g.id}>
         <div className="quem"><strong>{g.descricao}</strong>
-          <small>{[diaCurto(g.data), nomeCategoria(categorias, g.categoria_id), g.evento_id && eventos.find(e => e.id === g.evento_id)?.nome, `comprou ${nomeComprador(g, pessoas)}`].filter(Boolean).join(', ')}</small></div>
+          <small>{[diaCurto(g.data), nomeCategoria(categorias, g.categoria_id), g.evento_id && eventos.find(e => e.id === g.evento_id)?.nome, `comprou ${nomeComprador(g, pessoas)}`].filter(Boolean).join(', ')}{g.obs && `. ${g.obs}`}</small></div>
         <div className="dado"><strong>{brl(g.valor)}</strong></div>
         <div className="acoes"><button onClick={() => setForm(g)} aria-label={`Editar ${g.descricao}`}>Editar</button>
           <button className="leve perigo-t" onClick={() => setApagar(g)} aria-label={`Apagar ${g.descricao}`}>Apagar</button></div></li>)}</ul></>}
@@ -110,13 +110,13 @@ function GastoForm({ gasto, eventoInicial = '', eventos, categorias, pessoas, fe
   const [f, setF] = useState({
     descricao: gasto?.descricao || '', valor: gasto ? paraCampo(gasto.valor) : '', data: gasto?.data || hoje(),
     categoria: gasto?.categoria_id || '', evento: gasto?.evento_id || eventoInicial,
-    quem: gasto ? (gasto.comprador_id || OUTRA) : '', nome: gasto?.comprador_nome || '',
+    quem: gasto ? (gasto.comprador_id || OUTRA) : '', nome: gasto?.comprador_nome || '', obs: gasto?.obs || '',
   })
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   // Categoria desativada só aparece se já for a do gasto.
   const cats = categorias.filter(c => c.ativa || c.id === gasto?.categoria_id)
   async function salvar() {
-    const descricao = f.descricao.trim().replace(/\s+/g, ' '), v = valor(f.valor), nome = f.nome.trim().replace(/\s+/g, ' ')
+    const descricao = f.descricao.trim().replace(/\s+/g, ' '), v = valor(f.valor), nome = f.nome.trim().replace(/\s+/g, ' '), obs = f.obs.trim()
     if (!descricao) parar('Informe a descrição do gasto.')
     if (!(v > 0)) parar('Informe um valor maior que zero.')
     if (!f.data) parar('Informe a data do gasto.')
@@ -125,7 +125,7 @@ function GastoForm({ gasto, eventoInicial = '', eventos, categorias, pessoas, fe
     if (f.quem === OUTRA && !nome) parar('Escreva o nome de quem comprou.')
     const linha = {
       descricao, valor: Math.round(v * 100) / 100, data: f.data, categoria_id: f.categoria, evento_id: f.evento || null,
-      comprador_id: f.quem === OUTRA ? null : f.quem, comprador_nome: f.quem === OUTRA ? nome : null,
+      comprador_id: f.quem === OUTRA ? null : f.quem, comprador_nome: f.quem === OUTRA ? nome : null, obs,
     }
     await tratar(() => gasto ? sb.from('gastos').update(linha).eq('id', gasto.id) : sb.from('gastos').insert(linha),
       { '23503': 'O evento, a categoria ou a pessoa escolhida não existe mais. Feche e abra de novo.' })
@@ -144,6 +144,7 @@ function GastoForm({ gasto, eventoInicial = '', eventos, categorias, pessoas, fe
         {equipe.map(p => <option key={p.id} value={p.id}>{p.nome}{!p.ativo && ' (inativa)'}</option>)}
         <option value={OUTRA}>Outra pessoa</option></select></Campo>
       {f.quem === OUTRA && <Campo label="Nome de quem comprou"><input {...set('nome')} maxLength={80} /></Campo>}
+      <Campo label="Observação (opcional)" largo><textarea {...set('obs')} rows={3} maxLength={400} placeholder="Ex.: nota fiscal 123, pago no Pix, dividido com a Ana" /></Campo>
     </div></Janela>
 }
 
@@ -166,7 +167,7 @@ function Eventos({ gastos, eventos, categorias, pessoas, carregar, avisar }: Aca
       <button type="button" onClick={() => setGasto({ evento: aberto.id })}>Novo gasto neste evento</button>
       {!doEvento(aberto.id).length ? <p className="dica">Nenhum gasto ligado a este evento.</p>
         : <ul className="linhas">{doEvento(aberto.id).map(g => <li key={g.id}>
-          <div className="quem"><strong>{g.descricao}</strong><small>{[diaCurto(g.data), nomeCategoria(categorias, g.categoria_id), `comprou ${nomeComprador(g, pessoas)}`].join(', ')}</small></div>
+          <div className="quem"><strong>{g.descricao}</strong><small>{[diaCurto(g.data), nomeCategoria(categorias, g.categoria_id), `comprou ${nomeComprador(g, pessoas)}`].join(', ')}{g.obs && `. ${g.obs}`}</small></div>
           <div className="dado"><strong>{brl(g.valor)}</strong></div>
           <div className="acoes"><button type="button" onClick={() => setGasto({ g, evento: aberto.id })} aria-label={`Editar ${g.descricao}`}>Editar</button></div></li>)}</ul>}
     </Janela>}
