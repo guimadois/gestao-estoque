@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Settings, ShoppingBag, Shirt, Truck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, BarChart3, ChevronLeft, HandHeart, History, Menu as IconeMenu, PackagePlus, Receipt, Settings, ShoppingBag, Shirt, Truck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
 import { fotoUrl, PAPEIS, type Loja, type Perfil } from './lib'
 
-export type Aba = 'estoque' | 'venda' | 'movimentos' | 'entradas' | 'saidas' | 'condicionais' | 'clientes' | 'encomendas' | 'reposicao' | 'relatorios' | 'financeiro' | 'ajustes'
+export type Aba = 'estoque' | 'venda' | 'movimentos' | 'entradas' | 'saidas' | 'condicionais' | 'clientes' | 'encomendas' | 'reposicao' | 'relatorios' | 'financeiro' | 'gastos' | 'ajustes'
 /** Item com `sub` mostra os subitens logo abaixo dele; o próprio item leva ao primeiro deles no celular. */
 export type ItemMenu = { aba: Aba; texto: string; grupo: string; conta?: number; sub?: { aba: Aba; texto: string }[] }
 const abasDe = (i: ItemMenu) => [i.aba, ...(i.sub || []).map(x => x.aba)]
 
-export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, entradas: ArrowDownToLine, saidas: ArrowUpFromLine, condicionais: HandHeart, clientes: Users, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, financeiro: Wallet, ajustes: Settings }
+export const ICONES: Record<Aba, LucideIcon> = { estoque: Shirt, venda: ShoppingBag, movimentos: History, entradas: ArrowDownToLine, saidas: ArrowUpFromLine, condicionais: HandHeart, clientes: Users, encomendas: Truck, reposicao: PackagePlus, relatorios: BarChart3, financeiro: Wallet, gastos: Receipt, ajustes: Settings }
 
 export function Icone({ aba }: { aba: Aba }) {
   const I = ICONES[aba]
