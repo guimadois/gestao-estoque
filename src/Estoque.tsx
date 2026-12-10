@@ -34,6 +34,16 @@ export function Estoque() {
   const editarCor = (ps: Produto[], cor: string) => setForm({ id: ps.filter(p => p.cor === cor).sort((a, b) => compararTam(a.tamanho, b.tamanho))[0], grade: true })
   const grupos = new Map<string, Produto[]>()
   lista.forEach(p => { const k = p.nome + '|' + p.marca; grupos.set(k, [...(grupos.get(k) || []), p]) })
+  const porCor = new Map<string, Produto[]>()
+  lista.forEach(p => { const k = JSON.stringify([p.nome, p.marca, p.cor]); porCor.set(k, [...(porCor.get(k) || []), p]) })
+  /** Uma peça na visão Lista: dados, quantidade, preço e botões. */
+  const linha = (p: Produto, titulo: string, marca?: string) => { const s = situacao(p)
+    return <>
+      <div className="quem"><strong>{titulo}</strong><small>{p.sku}{marca && `, ${marca}`}{p.local && `, em ${p.local}`}</small>{p.em_condicional > 0 && <small>+{p.em_condicional} em condicional{vende && `: ${comQuem(p).join('; ')}`}</small>}</div>
+      <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
+      <div className="dado"><strong>{brl(p.preco)}</strong></div>
+      <div className="acoes">{vende && <button className="forte" disabled={p.qtd <= 0} onClick={() => vender(p)}>Vender</button>}{dono && <><button onClick={() => setEntrada(p)}>Entrada</button><button onClick={() => setForm({ id: p })}>Editar</button></>}</div>
+    </> }
   return <>
     <Titulo acoes={<><button onClick={csv} disabled={!lista.length}>Exportar planilha</button>
       {dono && <button className="forte" onClick={() => setForm({})}>Cadastrar peça</button>}</>}>Estoque</Titulo>
@@ -71,12 +81,21 @@ export function Estoque() {
                   return <td key={t}>{vende ? <button className={'tag ' + s} disabled={p.qtd <= 0} aria-label={`Vender ${dica}`} title={dica} onClick={() => vender(p)}>{p.qtd}</button> : <span className={'tag ' + s} title={dica}>{p.qtd}</span>}{p.em_condicional > 0 && <small className="fora">+{p.em_condicional} fora</small>}</td> })}</tr>)}</tbody></table></div>
             {ps.some(p => p.em_condicional > 0) && <div className="condicional"><strong>Em condicional</strong>{ps.filter(p => p.em_condicional > 0).map(p => <small key={p.id}>{[p.cor, p.tamanho].filter(Boolean).join(', ') || p.nome}: {vende ? comQuem(p).join('; ') : p.em_condicional}</small>)}</div>}
           </section> })}</div></>
-      : <ul className="linhas">{lista.map(p => { const s = situacao(p)
-        return <li key={p.id}><Foto foto={p.foto} p />
-          <div className="quem"><strong>{rotulo(p)}</strong><small>{p.sku}{p.marca && `, ${p.marca}`}{p.local && `, em ${p.local}`}</small>{p.em_condicional > 0 && <small>+{p.em_condicional} em condicional{vende && `: ${comQuem(p).join('; ')}`}</small>}</div>
-          <div className="dado"><strong>{p.qtd}</strong><small className={'cor-' + s}>{SIT[s]}, mín. {p.minimo}</small></div>
-          <div className="dado"><strong>{brl(p.preco)}</strong></div>
-          <div className="acoes">{vende && <button className="forte" disabled={p.qtd <= 0} onClick={() => vender(p)}>Vender</button>}{dono && <><button onClick={() => setEntrada(p)}>Entrada</button><button onClick={() => setForm({ id: p })}>Editar</button></>}</div></li> })}</ul>}
+      : <ul className="linhas">{[...porCor].map(([chave, ps]) => {
+          const nome = `${ps[0].nome}, ${ps[0].cor || 'Sem cor'}`, foto = ps.find(p => p.foto)?.foto || null
+          // Tamanho único não tem o que abrir: a peça aparece direto.
+          if (ps.every(p => !p.tamanho)) return ps.map(p => <li key={p.id}><Foto foto={p.foto} p />{linha(p, nome, p.marca)}</li>)
+          const total = ps.reduce((a, p) => a + p.qtd, 0)
+          const zerados = ps.filter(p => situacao(p) === 'zerado').length, baixos = ps.filter(p => situacao(p) === 'baixo').length
+          // Filtro de tamanho, ou busca que só casa por causa do SKU, já abre a linha.
+          const aberta = !!tam || ps.some(p => !casa({ ...p, sku: '' }, q))
+          return <li key={chave} className="agrupado"><details open={aberta}>
+            <summary><Foto foto={foto} p />
+              <span className="quem"><strong>{nome}</strong><small>{ps[0].marca}</small></span>
+              <span className="dado"><strong>{total} {total === 1 ? 'peça' : 'peças'}</strong>
+                <small className={'cor-' + (zerados ? 'zerado' : baixos ? 'baixo' : 'ok')}>{zerados ? `${zerados} ${zerados === 1 ? 'esgotado' : 'esgotados'}` : baixos ? `${baixos} abaixo do mínimo` : SIT.ok}</small></span></summary>
+            <ul>{[...ps].sort((a, b) => compararTam(a.tamanho, b.tamanho)).map(p => <li key={p.id}>{linha(p, p.tamanho || 'Único')}</li>)}</ul>
+          </details></li> })}</ul>}
     {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} trocaTam={form.grade} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
     {entrada && <MovimentoForm tipo="entrada" peca={entrada.id} fechar={() => setEntrada(null)} />}
   </>
