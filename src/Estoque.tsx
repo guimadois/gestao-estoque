@@ -4,7 +4,7 @@ import { brl, casa, compararTam, diaCurto, gerarSku, enviarFoto, hoje, baixarCsv
 import { Campo, EscolheTamanho, Foto, Janela, parar, Titulo, useApp, Vazio } from './ui'
 import { MovimentoForm } from './Movimentos'
 
-type Abrir = { id?: Produto; base?: Produto; grade?: boolean }
+type Abrir = { id?: Produto; base?: Produto }
 type Bloco = { chave: string; cor: string; qtds: Record<string, string>; fora: string[] }
 const UNICO = 'unico'
 const novoBloco = (cor: string): Bloco => ({ chave: crypto.randomUUID(), cor, qtds: {}, fora: [] })
@@ -31,7 +31,7 @@ export function Estoque() {
   }
 
   // Abre a edição no primeiro tamanho da cor. Na janela dá para trocar o tamanho.
-  const editarCor = (ps: Produto[], cor: string) => setForm({ id: ps.filter(p => p.cor === cor).sort((a, b) => compararTam(a.tamanho, b.tamanho))[0], grade: true })
+  const editarCor = (ps: Produto[], cor: string) => setForm({ id: ps.filter(p => p.cor === cor).sort((a, b) => compararTam(a.tamanho, b.tamanho))[0] })
   const grupos = new Map<string, Produto[]>()
   lista.forEach(p => { const k = p.nome + '|' + p.marca; grupos.set(k, [...(grupos.get(k) || []), p]) })
   const porCor = new Map<string, Produto[]>()
@@ -96,12 +96,12 @@ export function Estoque() {
                 <small className={'cor-' + (zerados ? 'zerado' : baixos ? 'baixo' : 'ok')}>{zerados ? `${zerados} ${zerados === 1 ? 'esgotado' : 'esgotados'}` : baixos ? `${baixos} abaixo do mínimo` : SIT.ok}</small></span></summary>
             <ul>{[...ps].sort((a, b) => compararTam(a.tamanho, b.tamanho)).map(p => <li key={p.id}>{linha(p, p.tamanho || 'Único')}</li>)}</ul>
           </details></li> })}</ul>}
-    {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} trocaTam={form.grade} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
+    {form && <PecaForm key={(form.id?.id || '') + (form.base?.id || '')} peca={form.id} base={form.base} fechar={() => setForm(null)} abrir={p => setForm(p)} />}
     {entrada && <MovimentoForm tipo="entrada" peca={entrada.id} fechar={() => setEntrada(null)} />}
   </>
 }
 
-function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; base?: Produto; trocaTam?: boolean; fechar: () => void; abrir: (f: Abrir) => void }) {
+function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produto; fechar: () => void; abrir: (f: Abrir) => void }) {
   const { produtos, grades, recarregar, avisar } = useApp()
   const o = peca || base
   const [inicio] = useState(() => ({
@@ -137,14 +137,20 @@ function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; bas
   const [naCor, setNaCor] = useState(true)
   const [excluir, setExcluir] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
-  // Aberta pela grade: os outros tamanhos desta mesma cor, para trocar sem fechar a janela.
-  const irmas = peca && trocaTam ? produtos.filter(p => p.nome === peca.nome && p.marca === peca.marca && p.cor === peca.cor).sort((a, b) => compararTam(a.tamanho, b.tamanho)) : []
+  // Os tamanhos desta mesma cor, para trocar sem fechar a janela.
+  const irmas = peca ? produtos.filter(p => p.nome === peca.nome && p.marca === peca.marca && p.cor === peca.cor).sort((a, b) => compararTam(a.tamanho, b.tamanho)) : []
   const mudou = arquivo !== null || foto !== (o?.foto || null) || (Object.keys(inicio) as (keyof typeof f)[]).some(k => f[k] !== inicio[k])
   function trocarTam(id: string) {
     const p = irmas.find(x => x.id === id)
     if (!p || p.id === peca?.id) return
     if (mudou && !confirm('As mudanças desta peça ainda não foram salvas. Trocar de tamanho e descartar as mudanças?')) return
-    abrir({ id: p, grade: true })
+    abrir({ id: p })
+  }
+  const [novoTam, setNovoTam] = useState(false)
+  function abrirNovoTam() {
+    // Salvar o tamanho novo fecha as duas janelas: o que não foi salvo aqui se perde.
+    if (mudou && !confirm('As mudanças desta peça ainda não foram salvas. Adicionar um tamanho e descartar as mudanças?')) return
+    setNovoTam(true)
   }
   const n = variacoes.length
   const lucro = valor(f.preco) - valor(f.custo)
@@ -178,8 +184,9 @@ function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; bas
   }
   if (excluir && peca) return <Janela key="x" titulo="Excluir peça" botao="Excluir peça" perigo fechar={() => setExcluir(false)} salvar={async () => { await rpc('excluir_produto', { p_id: peca.id }); avisar('Peça excluída'); fechar(); recarregar() }}>
     <p>{rotulo(peca)} sai do estoque{peca.qtd > 0 && <> com <strong>{peca.qtd}</strong> unidades</>}. O histórico continua guardado.</p></Janela>
+  if (novoTam && peca) return <NovoTamanho key="t" peca={peca} existentes={irmas.map(p => p.tamanho)} voltar={() => setNovoTam(false)} fechar={fechar} />
   return <Janela titulo={peca ? 'Editar peça' : base ? `Nova variação de ${base.nome}` : 'Cadastrar peça'} fechar={fechar} salvar={salvar} botao={peca ? 'Salvar peça' : 'Cadastrar peça'}
-    extra={peca && <><button type="button" className="leve perigo-t" onClick={() => setExcluir(true)}>Excluir</button><button type="button" className="leve" onClick={() => abrir({ base: peca })}>Nova variação</button></>}>
+    extra={peca && <><button type="button" className="leve perigo-t" onClick={() => setExcluir(true)}>Excluir</button><button type="button" className="leve" onClick={abrirNovoTam}>Novo tamanho</button><button type="button" className="leve" onClick={() => abrir({ base: peca })}>Nova variação</button></>}>
     {irmas.length > 1 && <Campo label="Tamanho em edição"><select value={peca!.id} onChange={e => trocarTam(e.target.value)}>
       {irmas.map(p => <option key={p.id} value={p.id}>{p.tamanho || 'Sem tamanho'}{p.sku && ` (${p.sku})`}</option>)}</select></Campo>}
     <div className="campos">
@@ -223,5 +230,28 @@ function PecaForm({ peca, base, trocaTam, fechar, abrir }: { peca?: Produto; bas
       {peca && <label className="largo check"><input type="checkbox" checked={naCor} onChange={e => setNaCor(e.target.checked)} /> Usar a mudança de foto em todos os tamanhos desta cor</label>}
     </div>
     <p className="dica">{!peca && `Serão criadas ${n} ${n === 1 ? 'variação' : 'variações'}, ${pecas} ${pecas === 1 ? 'peça' : 'peças'}. `}{!Number.isNaN(lucro) && `Lucro por peça: ${brl(lucro)}`}</p>
+  </Janela>
+}
+
+/** Mais um tamanho de uma peça que já existe: herda os dados salvos dela e ganha SKU próprio. */
+function NovoTamanho({ peca, existentes, voltar, fechar }: { peca: Produto; existentes: string[]; voltar: () => void; fechar: () => void }) {
+  const { produtos, recarregar, avisar } = useApp()
+  const [tam, setTam] = useState(''), [qtd, setQtd] = useState('')
+  async function salvar() {
+    if (!tam) parar('Escolha o tamanho.')
+    if (!(inteiro(qtd) > 0)) parar('Informe a quantidade: um número inteiro maior que zero.')
+    const { nome, marca, categoria, colecao, cor, minimo, preco, custo, fornecedor, local, foto } = peca
+    const sku = gerarSku(nome, cor, tam, new Set(produtos.map(p => p.sku)))
+    // Tamanho repetido é recusado pelo índice único do banco.
+    await rpc('cadastrar_produtos', { p_dados: { nome, marca, categoria, colecao, minimo, preco, custo, fornecedor, local, foto: foto || '' },
+      p_variacoes: [{ cor, tamanho: tam, sku, qtd: inteiro(qtd) }] })
+    avisar('Tamanho adicionado'); fechar(); recarregar()
+  }
+  return <Janela titulo="Novo tamanho" botao="Adicionar tamanho" fechar={voltar} salvar={salvar}>
+    <p>{[peca.nome, peca.marca, peca.cor].filter(Boolean).join(', ')}. Já cadastrados: {existentes.map(t => t || 'Sem tamanho').join(', ')}.</p>
+    <div className="campos">
+      <Campo label="Tamanho"><EscolheTamanho valor={tam} mudar={setTam} /></Campo>
+      <Campo label="Quantidade"><input value={qtd} onChange={e => setQtd(e.target.value)} inputMode="numeric" /></Campo>
+    </div>
   </Janela>
 }
