@@ -140,27 +140,31 @@ dialog .alterna{display:flex;flex-wrap:nowrap}dialog .alterna button{flex:1;padd
 input.curto{width:72px;text-align:center}
 .escolhe{display:grid;gap:8px;justify-items:start}.escolhe>.campo,.escolhe>.linhas{width:100%}.escolhe>.linhas{box-shadow:none;border-color:var(--risco)}.escolhido{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border:1px solid var(--borda);border-radius:12px;background:var(--papel)}
 
-/* Visual v2, experimento com a skill ui-ux-pro-max ("Flat Design", tema escuro, Rubik + Nunito Sans).
-   Liga com o botão do menu, que grava a escolha no navegador e põe data-visual="v2" no <html>.
+/* Visual v2, experimento com a skill ui-ux-pro-max ("Flat Design", Rubik + Nunito Sans), em claro e escuro.
+   A escolha do menu fica gravada no navegador e põe data-visual="v2" (e data-tema="escuro") no <html>.
    Superfícies se separam por bordas de 1px, sem sombras; sombra só no que flutua (janelas, aviso, barra do total).
    Indicadores usam --marca-clara: a cor da loja pura pode ficar abaixo de 3:1 no fundo escuro. */
-:root[data-visual=v2]{--fundo:#020617;--papel:#0e1223;--rebaixo:#1a1e2f;--tinta:#f8fafc;--cinza:#94a3b8;--risco:rgb(148 163 184/.18);--borda:#64748b;--acao:#f8fafc;--acao-2:#cbd5e1;--sobre-acao:#0f172a;--perigo:#ef4444;
+:root[data-visual=v2]{--fundo:#f8fafc;--papel:#fff;--rebaixo:#f1f5f9;--tinta:#0f172a;--cinza:#475569;--risco:rgb(15 23 42/.12);--borda:#64748b;--acao:#0f172a;--acao-2:#1e293b;--sobre-acao:#fff;--perigo:#dc2626;
+--ok:#15803d;--ok-f:#dcfce7;--baixo:#a16207;--baixo-f:#fef9c3;--zero:#b91c1c;--zero-f:#fee2e2;
+--sombra:none;--sombra-card:none;--sombra-alta:0 0 0 1px var(--risco),0 18px 40px -12px rgb(15 23 42/.25);
+--titulo:"Rubik Variable",system-ui,sans-serif}
+:root[data-visual=v2][data-tema=escuro]{--fundo:#020617;--papel:#0e1223;--rebaixo:#1a1e2f;--tinta:#f8fafc;--cinza:#94a3b8;--risco:rgb(148 163 184/.18);--borda:#64748b;--acao:#f8fafc;--acao-2:#cbd5e1;--sobre-acao:#0f172a;--perigo:#ef4444;
 --ok:#4ade80;--ok-f:rgb(34 197 94/.16);--baixo:#fbbf24;--baixo-f:rgb(245 158 11/.16);--zero:#f87171;--zero-f:rgb(239 68 68/.16);
---sombra:none;--sombra-card:none;--sombra-alta:0 0 0 1px var(--risco),0 18px 40px -12px rgb(0 0 0/.7);
---marca-clara:color-mix(in srgb,var(--marca),#fff 45%);--titulo:"Rubik Variable",system-ui,sans-serif;color-scheme:dark}
+--sombra-alta:0 0 0 1px var(--risco),0 18px 40px -12px rgb(0 0 0/.7);
+--marca-clara:color-mix(in srgb,var(--marca),#fff 45%);color-scheme:dark}
 [data-visual=v2] body{font-family:"Nunito Sans Variable",system-ui,sans-serif}
 [data-visual=v2] :is(h1,h2,.display){letter-spacing:-.015em}[data-visual=v2] h1{font-weight:700;line-height:1.1}[data-visual=v2] h2{font-weight:600;line-height:1.25}
 [data-visual=v2] :is(.letra,.nome .display,.vitrine .display,.total strong,.contas dd){font-weight:700;letter-spacing:-.015em}
 [data-visual=v2] ::placeholder{color:var(--cinza);opacity:.8}
 [data-visual=v2] button:hover:not(:disabled){box-shadow:none}[data-visual=v2] button:not([class]):hover:not(:disabled){background-color:var(--rebaixo)}
 [data-visual=v2] button.forte:hover:not(:disabled){background:var(--acao-2);border-color:var(--acao-2)}
-[data-visual=v2] button.perigo{color:#000}[data-visual=v2] button.perigo:hover:not(:disabled){background:var(--zero);border-color:var(--zero)}
+[data-tema=escuro] button.perigo{color:#000}[data-visual=v2] button.perigo:hover:not(:disabled){background:var(--zero);border-color:var(--zero)}
 [data-visual=v2] :is(.lateral,.topo){background:var(--papel)}
 [data-visual=v2] .item[aria-current]{background:var(--rebaixo)}
 [data-visual=v2] :is(.modelo,.caixa,.linhas,.contas>div,.quadros>section){border-color:var(--risco)}
-[data-visual=v2] .alterna button[aria-pressed=true]{background:rgb(148 163 184/.22);border-color:var(--risco)}
-[data-visual=v2] :is(.t-condicional,.t-retorno){background:rgb(20 184 166/.16);color:#5eead4}[data-visual=v2] .p-pendente{background:rgb(59 130 246/.18);color:#93c5fd}
-[data-visual=v2] dialog::backdrop{background:rgb(2 6 23/.78)}
-[data-visual=v2] .presa{background:linear-gradient(to left,var(--papel) 50%,transparent) right/48px 100% no-repeat local,linear-gradient(to left,rgb(0 0 0/.55),transparent) right/18px 100% no-repeat scroll}
+[data-visual=v2] .alterna button[aria-pressed=true]{background:var(--papel);border-color:var(--risco)}[data-tema=escuro] .alterna button[aria-pressed=true]{background:rgb(148 163 184/.22)}
+[data-tema=escuro] :is(.t-condicional,.t-retorno){background:rgb(20 184 166/.16);color:#5eead4}[data-tema=escuro] .p-pendente{background:rgb(59 130 246/.18);color:#93c5fd}
+[data-visual=v2] dialog::backdrop{background:rgb(15 23 42/.5)}[data-tema=escuro] dialog::backdrop{background:rgb(2 6 23/.78)}
+[data-tema=escuro] .presa{background:linear-gradient(to left,var(--papel) 50%,transparent) right/48px 100% no-repeat local,linear-gradient(to left,rgb(0 0 0/.55),transparent) right/18px 100% no-repeat scroll}
 [data-visual=v2] .vitrine{background:var(--papel)}[data-visual=v2] .vitrine li{background:var(--rebaixo)}
-.visual{margin-top:6px;padding-inline:0;font-size:.85rem}
+.visual{display:grid;gap:4px;margin-top:10px;font-size:.85rem;color:var(--cinza)}

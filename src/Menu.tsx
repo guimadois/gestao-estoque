@@ -32,25 +32,34 @@ export function useRecolhido() {
   return [recolhido, alternar] as const
 }
 
-/** Visual v2 (tema escuro e plano) é um experimento: cada navegador escolhe o seu. */
+/** Visual v2 (plano, em claro ou escuro) é um experimento: cada navegador escolhe o seu. */
+const VISUAIS = { 'v1': 'Atual', 'v2-claro': 'Novo claro (v2)', 'v2-escuro': 'Novo escuro (v2)' }
+type Visual = keyof typeof VISUAIS
 const VISUAL = 'estoque:visual'
-export const visualLembrado = () => { try { return localStorage.getItem(VISUAL) === 'v2' } catch { return false } }
-export const aplicarVisual = (v2: boolean) => { if (v2) document.documentElement.dataset.visual = 'v2'; else delete document.documentElement.dataset.visual }
+export const visualLembrado = (): Visual => {
+  // 'v2' era o escuro, antes de existir o claro.
+  try { const v = localStorage.getItem(VISUAL); return v === 'v2' ? 'v2-escuro' : v && v in VISUAIS ? v as Visual : 'v1' } catch { return 'v1' }
+}
+export const aplicarVisual = (v: Visual) => {
+  const d = document.documentElement.dataset
+  if (v === 'v1') delete d.visual; else d.visual = 'v2'
+  if (v === 'v2-escuro') d.tema = 'escuro'; else delete d.tema
+}
 
 function useVisual() {
-  const [v2, setV2] = useState(visualLembrado)
-  const alternar = () => {
-    setV2(!v2); aplicarVisual(!v2)
-    try { localStorage.setItem(VISUAL, v2 ? 'v1' : 'v2') } catch { /* navegador sem armazenamento */ }
+  const [visual, setVisual] = useState(visualLembrado)
+  const escolher = (v: Visual) => {
+    setVisual(v); aplicarVisual(v)
+    try { localStorage.setItem(VISUAL, v) } catch { /* navegador sem armazenamento */ }
   }
-  return [v2, alternar] as const
+  return [visual, escolher] as const
 }
 
 export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
   itens: ItemMenu[]; aba: Aba; ir: (a: Aba) => void; loja: Loja; perfil: Perfil; recolhido: boolean; alternar: () => void
 }) {
   const [aberto, setAberto] = useState(false)
-  const [v2, alternarVisual] = useVisual()
+  const [visual, escolherVisual] = useVisual()
   const grupos = [...new Set(itens.map(i => i.grupo))]
   const escolher = (a: Aba) => { setAberto(false); ir(a) }
   const lista = (mini: boolean) => <>
@@ -63,7 +72,8 @@ export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
           <div className="subs" role="group" aria-label={i.texto}>{i.sub.map(x => botao(x, `${i.texto}: ${x.texto}`))}</div></Fragment> : botao(i)
       })}</div>)}</nav>
     <div className="pessoa"><strong>{perfil.nome}</strong><small>{PAPEIS[perfil.papel]}</small>
-      <button className="leve visual" aria-pressed={v2} onClick={alternarVisual}>Visual novo (v2)</button></div>
+      <label className="visual"><span>Visual</span><select value={visual} onChange={e => escolherVisual(e.target.value as Visual)}>
+        {Object.entries(VISUAIS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label></div>
   </>
   // No celular, as três primeiras telas ficam sempre à mão e o resto vai para o Menu.
   const diretos = itens.slice(0, 3), resto = itens.slice(3)
