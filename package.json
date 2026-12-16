@@ -15,8 +15,10 @@
     "teste:dados": "node scripts/teste.mjs dados"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
-    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/nunito-sans": "^5.3.1",
+    "@fontsource-variable/rubik": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.87.0",
     "react": "^18.3.1",

@@ -32,10 +32,34 @@ export function useRecolhido() {
   return [recolhido, alternar] as const
 }
 
+/** Visual v2 (plano, em claro ou escuro) é um experimento: cada navegador escolhe o seu. */
+const VISUAIS = { 'v1': 'Atual', 'v2-claro': 'Novo claro (v2)', 'v2-escuro': 'Novo escuro (v2)' }
+type Visual = keyof typeof VISUAIS
+const VISUAL = 'estoque:visual'
+export const visualLembrado = (): Visual => {
+  // 'v2' era o escuro, antes de existir o claro.
+  try { const v = localStorage.getItem(VISUAL); return v === 'v2' ? 'v2-escuro' : v && v in VISUAIS ? v as Visual : 'v1' } catch { return 'v1' }
+}
+export const aplicarVisual = (v: Visual) => {
+  const d = document.documentElement.dataset
+  if (v === 'v1') delete d.visual; else d.visual = 'v2'
+  if (v === 'v2-escuro') d.tema = 'escuro'; else delete d.tema
+}
+
+function useVisual() {
+  const [visual, setVisual] = useState(visualLembrado)
+  const escolher = (v: Visual) => {
+    setVisual(v); aplicarVisual(v)
+    try { localStorage.setItem(VISUAL, v) } catch { /* navegador sem armazenamento */ }
+  }
+  return [visual, escolher] as const
+}
+
 export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
   itens: ItemMenu[]; aba: Aba; ir: (a: Aba) => void; loja: Loja; perfil: Perfil; recolhido: boolean; alternar: () => void
 }) {
   const [aberto, setAberto] = useState(false)
+  const [visual, escolherVisual] = useVisual()
   const grupos = [...new Set(itens.map(i => i.grupo))]
   const escolher = (a: Aba) => { setAberto(false); ir(a) }
   const lista = (mini: boolean) => <>
@@ -47,7 +71,9 @@ export function Menu({ itens, aba, ir, loja, perfil, recolhido, alternar }: {
         return i.sub ? <Fragment key={i.aba}><div className="item pai" aria-hidden={mini || undefined}><Icone aba={i.aba} /><span>{i.texto}</span></div>
           <div className="subs" role="group" aria-label={i.texto}>{i.sub.map(x => botao(x, `${i.texto}: ${x.texto}`))}</div></Fragment> : botao(i)
       })}</div>)}</nav>
-    <div className="pessoa"><strong>{perfil.nome}</strong><small>{PAPEIS[perfil.papel]}</small></div>
+    <div className="pessoa"><strong>{perfil.nome}</strong><small>{PAPEIS[perfil.papel]}</small>
+      <label className="visual"><span>Visual</span><select value={visual} onChange={e => escolherVisual(e.target.value as Visual)}>
+        {Object.entries(VISUAIS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label></div>
   </>
   // No celular, as três primeiras telas ficam sempre à mão e o resto vai para o Menu.
   const diretos = itens.slice(0, 3), resto = itens.slice(3)
