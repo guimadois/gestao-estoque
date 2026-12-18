@@ -8,7 +8,7 @@ const url = process.env.DB_TESTE || 'postgresql://postgres:postgres@127.0.0.1:54
 if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('Os testes só rodam em banco local.')
 
 const pool = new pg.Pool({ connectionString: url, max: 25 })
-const U = { dono: uuid(), vendedor: uuid(), leitor: uuid(), pendente: uuid(), mantenedor: uuid() }
+const U = { dono: uuid(), vendedor: uuid(), leitor: uuid(), pendente: uuid(), mantenedor: uuid(), cliente: uuid(), cliente2: uuid() }
 
 async function entrar(c, quem) {
   await c.query('reset role')
@@ -58,8 +58,10 @@ const rel = async (s, quem = 'dono') => (await s.como(quem, `select relatorio(${
 
 before(async () => {
   for (const [nome, id] of Object.entries(U)) {
-    await pool.query(`insert into auth.users (id, instance_id, aud, role, email) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2)`, [id, `${nome}-${id}@example.test`])
-    if (nome !== 'pendente') await pool.query('update perfis set papel=$2, ativo=true, trocar_senha=false where id=$1', [id, nome === 'mantenedor' ? 'admin' : nome])
+    // Conta de cliente da vitrine: o navegador marca no cadastro e o banco não cria perfil.
+    const meta = nome.startsWith('cliente') ? { conta: 'cliente' } : {}
+    await pool.query(`insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, $3)`, [id, `${nome}-${id}@example.test`, meta])
+    if (nome !== 'pendente' && !nome.startsWith('cliente')) await pool.query('update perfis set papel=$2, ativo=true, trocar_senha=false where id=$1', [id, nome === 'mantenedor' ? 'admin' : nome])
   }
 })
 after(() => pool.end())
@@ -1040,4 +1042,194 @@ test('lista de avise-me: só dono e vendedor leem, marcam e excluem', () => sess
   assert.ok((await s.como('dono', 'select avisado_em from avisos'))[0].avisado_em)
   await s.como('vendedor', 'select excluir_aviso($1)', [id])
   assert.equal((await s.como('dono', 'select * from avisos')).length, 0)
+}))
+
+// ---------- Minha conta da vitrine (#58) ----------
+const CONTA = 'select criar_minha_conta($1,$2,$3)'
+const MINHA = 'select minha_conta() c'
+const SALVAR = 'select salvar_minha_conta($1,$2,$3)'
+const minha = async (s, quem = 'cliente') => (await s.como(quem, MINHA))[0].c
+const contas = (s, quem = 'admin') => s.como(quem, 'select id, cliente_id from contas_cliente order by criada_em')
+
+test('conta de cliente não tem perfil nem papel e não lê nada do app', () => sessao(async s => {
+  await pecas(s)
+  assert.equal((await s.como('admin', 'select * from perfis where id = any($1)', [[U.cliente, U.cliente2]])).length, 0)
+  assert.equal((await s.como('cliente', 'select privado.papel() p'))[0].p, null)
+  // Toda tabela do app tem RLS ligado; o cliente lê zero linhas ou leva 42501.
+  assert.deepEqual(await s.como('admin', `select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`), [])
+  const tabelas = (await s.como('admin', `select tablename t from pg_tables where schemaname = 'public'`)).map(r => r.t)
+  // `loja` é pública de propósito (nome e cor da vitrine).
+  for (const t of tabelas.filter(t => t !== 'loja')) {
+    await s.como('admin', 'savepoint x')
+    await s.como('cliente', `select count(*)::int n from ${t}`).then(r => assert.equal(r[0].n, 0, `${t} mostra linhas a uma cliente`), e => assert.equal(e.code, '42501'))
+    await s.como('admin', 'rollback to savepoint x')
+  }
+  // Funções que a cliente pode chamar: ou são da vitrine, ou conferem o papel por dentro.
+  // As que rodam com a permissão de quem chama já passam pelo RLS acima.
+  const livres = ['vitrine', 'pedir_aviso', 'minha_conta', 'criar_minha_conta', 'salvar_minha_conta']
+  const fs = await s.como('admin', `select p.proname n, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')`)
+  assert.ok(fs.length > 20)
+  for (const f of fs.filter(f => !livres.includes(f.n))) assert.match(f.d, /privado\.(exigir|papel)\(/, `${f.n} não confere o papel`)
+  await s.nega('cliente', '42501', 'select baixar_backup()')
+  await s.nega('cliente', /permissão/, 'select vincular_conta($1,$2)', [U.cliente, uuid()])
+}))
+
+test('minha conta: sem login não entra, equipe não usa, cliente sem cadastro recebe null', () => sessao(async s => {
+  await s.nega('anonimo', '42501', MINHA)
+  await s.nega('anonimo', '42501', CONTA, ['Ana', '11 91234-5678', null])
+  for (const quem of ['dono', 'vendedor', 'leitor']) await s.nega(quem, /conta é da equipe/, MINHA)
+  assert.equal(await minha(s), null)
+  await s.nega('cliente', /Termine seu cadastro/, SALVAR, ['Ana', '11 91234-5678', null])
+}))
+
+test('primeiro acesso: telefone e CPF novos criam o cliente e ligam a conta', () => sessao(async s => {
+  const f = fone(), c = cpf()
+  await s.como('cliente', CONTA, ['  Ana   Souza ', f, c])
+  const [conta] = await contas(s)
+  assert.ok(conta.cliente_id)
+  const cadastro = await cli(s, conta.cliente_id)
+  assert.equal(cadastro.nome, 'Ana Souza'); assert.equal(cadastro.cpf, c); assert.match(cadastro.email, /^cliente-.*@example\.test$/)
+  assert.equal(cadastro.telefone.replace(/\D/g, ''), f.replace(/\D/g, ''))
+  const m = await minha(s)
+  assert.equal(m.pendente, false); assert.equal(m.nome, 'Ana Souza'); assert.deepEqual([m.compras, m.encomendas, m.bolsas], [[], [], []])
+  // Repetir o envio não duplica.
+  await s.como('cliente', CONTA, ['Outra', fone(), null])
+  assert.equal((await contas(s)).length, 1)
+  // A equipe vê o cliente novo; a cliente não tem acesso a clientes.
+  assert.equal((await s.como('vendedor', 'select id from clientes where id=$1', [conta.cliente_id])).length, 1)
+  assert.equal((await s.como('cliente', 'select 1 from contas_cliente').catch(() => [])).length, 0)
+}))
+
+test('primeiro acesso: CPF opcional e dados inválidos recusados', () => sessao(async s => {
+  await s.nega('cliente', /seu nome/, CONTA, ['  ', fone(), null])
+  await s.nega('cliente', /telefone válido/, CONTA, ['Ana', '123', null])
+  await s.nega('cliente', /CPF inválido/, CONTA, ['Ana', fone(), '11111111111'])
+  await s.como('cliente', CONTA, ['Ana', '+55 (11) 91234-5678', ''])
+  assert.equal((await minha(s)).telefone, '(11) 91234-5678')
+  assert.equal((await minha(s)).cpf, null)
+}))
+
+test('telefone ou CPF já cadastrados deixam a conta pendente, vendo só os próprios dados', () => sessao(async s => {
+  const f = fone(), c = cpf()
+  const existente = await novoCliente(s, { nome: 'Cliente da loja', telefone: f, cpf: c })
+  const antes = (await s.como('admin', 'select count(*)::int n from clientes'))[0].n
+  await s.como('cliente', CONTA, ['Ana Nova', f.replace(/\D/g, ''), null])
+  await s.como('cliente2', CONTA, ['Bia Nova', fone(), c])
+  assert.equal((await s.como('admin', 'select count(*)::int n from clientes'))[0].n, antes, 'nenhum cliente foi criado')
+  for (const [quem, nome] of [['cliente', 'Ana Nova'], ['cliente2', 'Bia Nova']]) {
+    const m = await minha(s, quem)
+    assert.deepEqual([m.pendente, m.nome, m.compras, m.encomendas, m.bolsas], [true, nome, [], [], []])
+    assert.notEqual(m.nome, 'Cliente da loja')
+  }
+  assert.equal((await contas(s)).filter(x => !x.cliente_id).length, 2)
+  // A equipe liga a conta ao cliente certo.
+  await s.nega('leitor', /permissão/, 'select vincular_conta($1,$2)', [U.cliente, existente])
+  await s.nega('vendedor', /Cliente não encontrado/, 'select vincular_conta($1,$2)', [U.cliente, uuid()])
+  await s.como('vendedor', 'select vincular_conta($1,$2)', [U.cliente, existente])
+  const m = await minha(s)
+  assert.deepEqual([m.pendente, m.nome, m.cpf], [false, 'Cliente da loja', c])
+  assert.match((await cli(s, existente)).email, /^cliente-/)
+  await s.nega('vendedor', /já está ligada/, 'select vincular_conta($1,$2)', [U.cliente, existente])
+}))
+
+test('conta pendente vira cliente novo pela equipe, e o cliente excluído a deixa pendente', () => sessao(async s => {
+  const f = fone()
+  await novoCliente(s, { nome: 'Dona do telefone', telefone: f })
+  await s.como('cliente', CONTA, ['Outra pessoa', f, null])
+  await s.nega('vendedor', /esse telefone/, 'select criar_cliente_da_conta($1,$2)', [U.cliente, { nome: 'Outra pessoa', telefone: f }])
+  const novo = (await s.como('vendedor', 'select criar_cliente_da_conta($1,$2) id', [U.cliente, { nome: 'Outra pessoa', telefone: fone() }]))[0].id
+  assert.equal((await minha(s)).pendente, false)
+  await s.nega('leitor', /permissão/, 'select criar_cliente_da_conta($1,$2)', [U.cliente, { nome: 'x' }])
+  await s.nega('vendedor', '42501', 'select excluir_cliente($1)', [novo])
+  await s.como('dono', 'select excluir_cliente($1)', [novo])
+  assert.equal((await minha(s)).pendente, true)
+  assert.deepEqual((await contas(s)).map(x => x.cliente_id), [null])
+}))
+
+test('editar os dados vale para o cadastro, com telefone e CPF únicos e sem revelar de quem são', () => sessao(async s => {
+  const outro = await novoCliente(s, { nome: 'Outra cliente', telefone: '11 98888-7777', cpf: cpf() })
+  const { cpf: cpfOutro } = await cli(s, outro)
+  await s.como('cliente', CONTA, ['Ana', fone(), null])
+  const novoCpf = cpf(), novoFone = fone()
+  await s.como('cliente', SALVAR, ['Ana Maria', novoFone, novoCpf])
+  const [{ cliente_id }] = await contas(s)
+  const c = await cli(s, cliente_id)
+  assert.deepEqual([c.nome, c.cpf, c.telefone.replace(/\D/g, '')], ['Ana Maria', novoCpf, novoFone.replace(/\D/g, '')])
+  await s.nega('cliente', /Não foi possível usar esse telefone ou CPF/, SALVAR, ['Ana', '(11) 98888-7777', null])
+  await s.nega('cliente', /Não foi possível usar esse telefone ou CPF/, SALVAR, ['Ana', fone(), cpfOutro])
+  await s.nega('cliente', /CPF inválido/, SALVAR, ['Ana', fone(), '123'])
+  // Pode manter os próprios dados.
+  await s.como('cliente', SALVAR, ['Ana Maria', novoFone, novoCpf])
+  // Uma cliente não mexe no cadastro de outra: cada função só olha a conta de quem chama.
+  await s.como('cliente2', CONTA, ['Bia', fone(), null])
+  await s.como('cliente2', SALVAR, ['Bia Souza', fone(), null])
+  assert.equal((await cli(s, cliente_id)).nome, 'Ana Maria')
+}))
+
+test('conta pendente que edita para telefone livre é ligada sozinha', () => sessao(async s => {
+  const f = fone()
+  await novoCliente(s, { nome: 'Dona', telefone: f })
+  await s.como('cliente', CONTA, ['Ana', f, null])
+  assert.equal((await minha(s)).pendente, true)
+  await s.nega('cliente', /Não foi possível usar/, SALVAR, ['Ana', f, null])
+  await s.como('cliente', SALVAR, ['Ana', fone(), null])
+  const m = await minha(s)
+  assert.deepEqual([m.pendente, m.nome], [false, 'Ana'])
+}))
+
+test('histórico: só compras não estornadas, encomendas e bolsas em aberto da própria cliente, sem dados internos', () => sessao(async s => {
+  const [a, b] = await pecas(s, 2, 20)
+  await s.como('cliente', CONTA, ['Ana', fone(), null])
+  await s.como('cliente2', CONTA, ['Bia', fone(), null])
+  const [{ cliente_id: ana }, { cliente_id: bia }] = await contas(s)
+  const v1 = uuid(), v2 = uuid(), v3 = uuid()
+  const vender = (id, itens, cliente_id) => s.como('vendedor', 'select registrar_venda($1,$2,$3,$4,$5,$6,null,$7)', [id, JSON.stringify(itens.map(([produto_id, qtd, preco = 100]) => ({ produto_id, qtd, preco }))), 'pix', 10, '', '', cliente_id])
+  await vender(v1, [[a, 2, 100], [b, 1, 50]], ana)
+  await vender(v2, [[a, 1]], ana)
+  await vender(v3, [[a, 3]], bia)
+  await s.como('dono', 'select estornar((select id from movimentos where venda_id=$1 limit 1), $2)', [v2, 'teste'])
+  const enc = { ana: uuid(), recebida: uuid(), bia: uuid() }
+  await s.como('vendedor', ENC, [enc.ana, { produto_id: a, qtd: 2, status: 'pedido', cliente_id: ana, obs: 'segredo interno' }])
+  await s.como('vendedor', ENC, [enc.recebida, { produto_id: a, qtd: 1, status: 'pedido', cliente_id: ana }])
+  await s.como('dono', 'select receber_encomenda($1, 40)', [enc.recebida])
+  await s.como('vendedor', ENC, [enc.bia, { produto_id: a, qtd: 1, status: 'apedir', cliente_id: bia }])
+  const aberta = uuid(), fechada = uuid()
+  await s.como('vendedor', 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[a, 2], [b, 1]], { id: aberta }), ana])
+  await s.como('vendedor', 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[b, 1]], { id: fechada, fone: '11 97777-6666' }), ana])
+  await s.como('vendedor', 'select fechar_bolsa($1,$2,$3,null,null)', [uuid(), fechada, JSON.stringify([{ produto_id: b, devolvida: 1, vendida: 0 }])])
+  await s.como('vendedor', 'select fechar_bolsa($1,$2,$3,null,null)', [uuid(), aberta, JSON.stringify([{ produto_id: a, devolvida: 1, vendida: 0 }])])
+  await s.como('vendedor', 'select abrir_bolsa($1,$2,$3,$4,$5,$6,$7)', [...abre([[b, 1]], { id: uuid(), fone: '11 96666-5555' }), bia])
+
+  const m = await minha(s)
+  assert.equal(m.compras.length, 1, 'a venda estornada e a venda de outra cliente não aparecem')
+  assert.equal(m.compras[0].valor, 240)
+  assert.deepEqual(m.compras[0].pecas.map(p => p.qtd).sort(), [1, 2])
+  assert.deepEqual(m.encomendas.map(e => [e.qtd, e.status]), [[2, 'pedido']])
+  assert.equal(m.bolsas.length, 1)
+  assert.deepEqual(m.bolsas[0].pecas.map(p => p.qtd).sort(), [1, 1], 'só o que ainda está com ela')
+  // Nada interno vaza: só estes campos.
+  assert.deepEqual(Object.keys(m).sort(), ['bolsas', 'compras', 'cpf', 'email', 'encomendas', 'nome', 'pendente', 'telefone'])
+  assert.deepEqual(Object.keys(m.compras[0]).sort(), ['data', 'pecas', 'valor'])
+  assert.deepEqual(Object.keys(m.compras[0].pecas[0]).sort(), ['nome', 'qtd'])
+  assert.deepEqual(Object.keys(m.encomendas[0]).sort(), ['data', 'nome', 'qtd', 'status'])
+  assert.deepEqual(Object.keys(m.bolsas[0]).sort(), ['pecas', 'prazo', 'saida'])
+  assert.deepEqual(Object.keys(m.bolsas[0].pecas[0]).sort(), ['nome', 'qtd'])
+  const texto = JSON.stringify(m)
+  assert.ok(!/segredo interno|sku|custo/i.test(texto))
+  // A outra cliente vê só o que é dela.
+  const n = await minha(s, 'cliente2')
+  assert.deepEqual([n.compras.length, n.compras[0].valor, n.encomendas.length, n.bolsas.length], [1, 290, 1, 1])
+}))
+
+test('avise-me pedido com a cliente logada fica ligado à conta e ao cadastro', () => sessao(async s => {
+  await s.como('admin', `insert into produtos (nome, marca, cor, tamanho, sku, qtd, minimo, preco, local, foto, na_vitrine) values ('Avise C', 'M', 'Azul', 'G', $1, 0, 1, 10, '', 'a.jpg', true)`, [uuid()])
+  const PEDIR = 'select pedir_aviso($1,$2,$3,$4,$5,$6,true)'
+  await s.como('anonimo', PEDIR, ['Avise C', 'M', 'Azul', 'G', 'Visitante', '11911110000'])
+  await s.como('cliente', CONTA, ['Ana', fone(), null])
+  await s.como('cliente', PEDIR, ['Avise C', 'M', 'Azul', 'G', 'Ana', '11922220000'])
+  const [{ cliente_id }] = await contas(s)
+  const lista = await s.como('admin', 'select cliente_nome, conta_id, cliente_id from avisos order by criado_em')
+  assert.deepEqual(lista.map(a => [a.cliente_nome, a.conta_id, a.cliente_id]), [['Visitante', null, null], ['Ana', U.cliente, cliente_id]])
 }))

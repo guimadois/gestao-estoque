@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { brl, casaCliente, cpfFormatado, dataCurta, diaCurto, PAGAMENTOS, porNomeCliente, rotulo, rpc, sb, SITUACOES, type Cliente, type Situacao } from './lib'
+import { brl, casaCliente, cpfFormatado, dataCurta, diaCurto, PAGAMENTOS, porNomeCliente, rotulo, rpc, sb, SITUACOES, type Cliente, type ContaCliente, type Situacao } from './lib'
 import { Campo, Janela, parar, Titulo, useApp, Vazio } from './ui'
 
 const ST_ENC = { apedir: 'A pedir', pedido: 'Pedido feito', recebido: 'Recebida' }
@@ -14,6 +14,7 @@ export function Clientes() {
   const aberto = ficha ? clientes.find(c => c.id === ficha && !c.excluido) : undefined
   return <>
     <Titulo acoes={<button className="forte" onClick={() => setForm('novo')}>Novo cliente</button>}>Clientes</Titulo>
+    <ContasPendentes />
     <div className="filtros"><input type="search" aria-label="Buscar cliente" value={q} onChange={e => setQ(e.target.value)} placeholder="Busque por nome ou telefone" /></div>
     {!ativos.length ? <Vazio>Nenhum cliente cadastrado. Cadastre aqui ou direto na venda, na encomenda ou na bolsa.</Vazio>
       : !lista.length ? <Vazio>Nenhum cliente encontrado.</Vazio>
@@ -23,6 +24,48 @@ export function Clientes() {
     {aberto && <Ficha cliente={aberto} fechar={() => setFicha(null)} editar={() => setForm(aberto)} />}
     {form && <ClienteForm cliente={form === 'novo' ? undefined : form} fechar={() => setForm(null)} salvo={c => { if (form === 'novo') setFicha(c.id) }} />}
   </>
+}
+
+const digitos = (t: string | null) => (t || '').replace(/\D/g, '')
+
+/** Contas da vitrine cujo telefone ou CPF já existiam: a equipe liga ao cliente certo ou cria um novo. */
+function ContasPendentes() {
+  const { contasPendentes, clientes, avisar, recarregar } = useApp()
+  const [ligar, setLigar] = useState<ContaCliente | null>(null), [criar, setCriar] = useState<ContaCliente | null>(null), [alvo, setAlvo] = useState<Cliente | null>(null)
+  if (!contasPendentes.length) return null
+  const parecidos = (a: ContaCliente) => clientes.filter(c => !c.excluido && ((c.cpf && c.cpf === a.cpf) || (digitos(c.telefone) && (digitos(c.telefone).endsWith(digitos(a.telefone)) || digitos(a.telefone).endsWith(digitos(c.telefone))))))
+  const ligarA = async (a: ContaCliente, c: Cliente) => { await rpc('vincular_conta', { p_conta: a.id, p_cliente: c.id }); avisar(`Conta ligada a ${c.nome}`); recarregar() }
+  return <section aria-labelledby="contas-pendentes" className="atencao">
+    <h2 id="contas-pendentes">Contas da vitrine para ligar</h2>
+    <p className="dica">Estas pessoas criaram conta na vitrine com telefone ou CPF que já estavam no cadastro. Confira se é a mesma pessoa antes de ligar: ela passa a ver as compras desse cliente.</p>
+    <ul className="linhas">{contasPendentes.map(a => <li key={a.id}>
+      <div className="quem"><strong>{a.nome}</strong>
+        <small>{[a.telefone, a.cpf && `CPF ${cpfFormatado(a.cpf)}`, a.email].filter(Boolean).join(' · ')}</small>
+        {parecidos(a).map(c => <small key={c.id}>Mesmo telefone ou CPF de {c.nome}</small>)}</div>
+      <div className="acoes">
+        {parecidos(a).slice(0, 1).map(c => <button key={c.id} className="forte" onClick={() => ligarA(a, c)} aria-label={`Ligar a conta de ${a.nome} ao cliente ${c.nome}`}>Ligar a {c.nome}</button>)}
+        <button onClick={() => { setAlvo(null); setLigar(a) }} aria-label={`Escolher o cliente da conta de ${a.nome}`}>Escolher cliente</button>
+        <button onClick={() => setCriar(a)} aria-label={`Criar cliente novo para a conta de ${a.nome}`}>Criar cliente novo</button></div></li>)}</ul>
+    {ligar && <Janela titulo={`Ligar a conta de ${ligar.nome}`} botao="Ligar" fechar={() => setLigar(null)} salvar={async () => {
+      if (!alvo) parar('Escolha o cliente.')
+      await ligarA(ligar, alvo!); setLigar(null) }}>
+      <EscolheCliente valor={alvo} mudar={setAlvo} label="Cliente do cadastro" /></Janela>}
+    {criar && <NovoDaConta conta={criar} fechar={() => setCriar(null)} />}
+  </section>
+}
+
+function NovoDaConta({ conta, fechar }: { conta: ContaCliente; fechar: () => void }) {
+  const { avisar, recarregar } = useApp()
+  const [f, setF] = useState({ nome: conta.nome, telefone: conta.telefone, cpf: conta.cpf ? cpfFormatado(conta.cpf) : '' })
+  const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
+  return <Janela titulo="Criar cliente novo" botao="Criar e ligar" fechar={fechar} salvar={async () => {
+    await rpc('criar_cliente_da_conta', { p_conta: conta.id, p_dados: f }); avisar('Cliente criado e conta ligada'); fechar(); recarregar() }}>
+    <p className="dica">Se o telefone ou o CPF já são de outro cliente, apague aqui o que repete. O e-mail da conta vai para o cadastro.</p>
+    <div className="campos">
+      <Campo label="Nome" largo><input {...campo('nome')} maxLength={80} /></Campo>
+      <Campo label="Telefone"><input {...campo('telefone')} type="tel" maxLength={30} /></Campo>
+      <Campo label="CPF (opcional)"><input {...campo('cpf')} inputMode="numeric" maxLength={14} /></Campo>
+    </div></Janela>
 }
 
 function Ficha({ cliente: c, fechar, editar }: { cliente: Cliente; fechar: () => void; editar: () => void }) {

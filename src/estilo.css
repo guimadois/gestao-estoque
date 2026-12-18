@@ -55,6 +55,7 @@ input[type=color]{padding:4px}input[type=file]{padding:8px}input:disabled,select
 
 /* Conteúdo */
 .modelo,.caixa,.linhas,.contas>div,.quadros>section{background:var(--papel);border:1px solid rgb(24 22 20/.06);border-radius:18px;box-shadow:var(--sombra-card);min-width:0}
+.atencao{display:grid;gap:8px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--baixo);border-radius:12px;background:var(--baixo-f)}.atencao h2{font-size:1.05rem}
 .dica,small{color:var(--cinza)}small{font-size:.88rem;display:block}.dica{max-width:75ch;font-size:.95rem}
 .filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.filtros>input{flex:1 1 220px;width:auto}:is(.filtros,.mais-filtros)>select{width:auto;max-width:100%}.mais-filtros{display:contents}.abre-filtros{display:none}
 .alterna{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:18px;background:var(--rebaixo)}.alterna button{min-height:40px;border-color:transparent;background:none;box-shadow:none;border-radius:12px}.alterna button[aria-pressed=true]{background:var(--papel);box-shadow:var(--sombra)}.alterna button[aria-pressed=false]{color:var(--cinza)}

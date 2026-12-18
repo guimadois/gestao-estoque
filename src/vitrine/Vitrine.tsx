@@ -7,6 +7,7 @@ import {
   type Banner, type Filtros, type Linha, type LojaPublica, type Peca,
 } from './dados'
 import Banners from './Banners'
+import { ContaProvider, useConta } from './Conta'
 import { AviseMe, MinhaConta } from './ganchos'
 import NaoEncontrada from './NaoEncontrada'
 import './vitrine.css'
@@ -70,7 +71,7 @@ export default function Vitrine() {
   else if (caminho.length === 2 && caminho[0] === 'p') pagina = <PaginaPeca slug={decodeURIComponent(caminho[1])} />
   else pagina = <NaoEncontrada />
 
-  return <VitrineCtx.Provider value={{ loja, pecas, banners, ir, adicionarAoCarrinho, avisar }}>
+  return <ContaProvider><VitrineCtx.Provider value={{ loja, pecas, banners, ir, adicionarAoCarrinho, avisar }}>
     <div className="vt" style={{ '--marca': loja.cor } as React.CSSProperties}>
       <Topo itens={quantidade(linhas)} abrir={() => setAberto(true)} />
       <main>{pagina}</main>
@@ -78,7 +79,7 @@ export default function Vitrine() {
       <Gaveta aberto={aberto} fechar={() => setAberto(false)} linhas={linhas} mudar={(l, d) => setCarrinho(c => mudarQtd(c, l.slug, l.tamanho, d))} tirar={l => setCarrinho(c => remover(c, l.slug, l.tamanho))} />
       <div className="vt-aviso" role="status" aria-live="polite" data-on={!!aviso}>{aviso}</div>
     </div>
-  </VitrineCtx.Provider>
+  </VitrineCtx.Provider></ContaProvider>
 }
 
 function Topo({ itens, abrir }: { itens: number; abrir: () => void }) {
@@ -190,6 +191,7 @@ function Gaveta({ aberto, fechar, linhas, mudar, tirar }: {
   mudar: (l: Linha, delta: number) => void; tirar: (l: Linha) => void
 }) {
   const { loja } = useVitrine()
+  const { conta } = useConta()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current; if (!d) return; if (aberto && !d.open) d.showModal(); if (!aberto && d.open) d.close() }, [aberto])
   const temZap = !!numeroWhats(loja.whatsapp)
@@ -215,7 +217,7 @@ function Gaveta({ aberto, fechar, linhas, mudar, tirar }: {
       {linhas.length > 0 && <footer>
         <p className="vt-total"><span>Total</span><strong>{brl(total(linhas))}</strong></p>
         {temZap
-          ? <a className="vt-botao" href={linkWhats(loja.whatsapp, mensagemPedido(loja.nome, linhas))} target="_blank" rel="noopener noreferrer">Enviar pedido pelo WhatsApp</a>
+          ? <a className="vt-botao" href={linkWhats(loja.whatsapp, mensagemPedido(loja.nome, linhas, conta))} target="_blank" rel="noopener noreferrer">Enviar pedido pelo WhatsApp</a>
           : <p className="vt-vazio">A loja ainda não ativou o pedido pelo WhatsApp.</p>}
         <p className="vt-nota">O pedido não é gravado aqui: a loja confirma disponibilidade e pagamento pelo WhatsApp.</p>
       </footer>}

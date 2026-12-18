@@ -5,6 +5,13 @@ export type Tamanho = { tamanho: string; preco: number; situacao: Situacao }
 export type Peca = { nome: string; marca: string; cor: string; categoria: string; colecao: string; foto: string; tamanhos: Tamanho[]; slug: string }
 export type LojaPublica = { nome: string; cor: string; logo: string | null; whatsapp: string | null }
 export type Banner = { id: string; foto: string; titulo: string; subtitulo: string; botao: string; destino_tipo: 'categoria' | 'colecao' | 'todas'; destino_valor: string }
+/** Dados da cliente logada, vindos de minha_conta(): só o que é dela. */
+export type MinhaContaDados = {
+  pendente: boolean; nome: string; telefone: string | null; cpf: string | null; email: string
+  compras: { data: string; valor: number; pecas: { nome: string; qtd: number }[] }[]
+  encomendas: { nome: string; qtd: number; status: 'apedir' | 'pedido'; data: string }[]
+  bolsas: { saida: string; prazo: string; pecas: { nome: string; qtd: number }[] }[]
+}
 export type Linha = { slug: string; tamanho: string; qtd: number }
 export type LinhaCompleta = Linha & { peca: Peca; preco: number }
 
@@ -94,7 +101,8 @@ export const quantidade = (c: Linha[]) => c.reduce((a, l) => a + l.qtd, 0)
 export const numeroWhats = (n: string | null) => { const d = (n || '').replace(/\D/g, ''); return d.length >= 10 && d.length <= 11 ? '55' + d : d }
 export const linkWhats = (numero: string | null, texto: string) => `https://wa.me/${numeroWhats(numero)}?text=${encodeURIComponent(texto)}`
 export const mensagemContato = (loja: string) => `Olá! Vim pela vitrine da ${loja} e tenho uma dúvida.`
-export function mensagemPedido(loja: string, ls: LinhaCompleta[]) {
+/** Com a cliente logada, nome e telefone já vão na mensagem. */
+export function mensagemPedido(loja: string, ls: LinhaCompleta[], cliente?: { nome: string; telefone: string | null } | null) {
   const itens = ls.map(l => `• ${l.qtd}x ${l.peca.nome}${l.peca.cor ? `, ${l.peca.cor}` : ''}${l.tamanho ? `, tam. ${l.tamanho}` : ''}: ${brl(l.preco * l.qtd)}${l.qtd > 1 ? ` (${brl(l.preco)} cada)` : ''}`)
-  return [`Olá! Quero fazer um pedido pela vitrine da ${loja}:`, '', ...itens, '', `Total: ${brl(total(ls))}`].join('\n')
+  return [`Olá! Quero fazer um pedido pela vitrine da ${loja}:`, '', ...itens, '', `Total: ${brl(total(ls))}`, ...(cliente ? ['', `Cliente: ${[cliente.nome, cliente.telefone].filter(Boolean).join(', ')}`] : [])].join('\n')
 }

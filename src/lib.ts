@@ -13,6 +13,8 @@ export type Produto = {
 export type Grade = { id: string; nome: string; tamanhos: string[] }
 export type Aviso = { id: string; nome_peca: string; marca: string; cor: string; tamanho: string; cliente_nome: string; telefone: string; criado_em: string; avisado_em: string | null }
 export type Cliente = { id: string; nome: string; telefone: string | null; cpf: string | null; email: string | null; excluido: boolean; criado_em: string }
+/** Conta da vitrine. Sem cliente_id, está pendente: a equipe liga ao cliente certo. */
+export type ContaCliente = { id: string; cliente_id: string | null; nome: string; telefone: string; cpf: string | null; email: string; criada_em: string }
 export type Encomenda = {
   id: string; produto_id: string | null; marca: string; nome: string; cor: string; tamanho: string; qtd: number
   cliente: string; cliente_id: string | null; obs: string; status: 'apedir' | 'pedido' | 'recebido'

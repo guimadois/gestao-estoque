@@ -4,8 +4,15 @@ React + Vite, com Supabase (banco, login e fotos) e Vercel (site).
 
 - Rodar: copie `.env.example` para `.env`, preencha, e use `npm install` e `npm run dev`.
 - Banco: `supabase/migrations/`.
-- O app não tem cadastro: contas só são criadas no painel do Supabase. Em Authentication > Sign In /
-  Providers, deixe "Allow new users to sign up" desligado.
+- O app da equipe não tem cadastro: contas da equipe só são criadas no painel do Supabase. Já "Minha conta" da
+  vitrine cria a conta da cliente por código no e-mail, então em Authentication > Sign In / Providers deixe
+  "Allow new users to sign up" ligado. É seguro: conta de cliente não tem perfil em `perfis`, não lê nada do
+  app e é bloqueada se alguém tentar entrar no sistema com ela. Quem se cadastra sozinho sem a marca de
+  cliente fica como "leitor" desativado, sem acesso.
+- Minha conta (vitrine): em Authentication > Emails, os modelos "Confirm sign up" e "Magic link" precisam
+  mostrar o código com `{{ .Token }}` (6 dígitos), por exemplo: `Seu código para entrar na loja: {{ .Token }}`.
+  Ajuste também o nome do remetente (SMTP próprio, como no "Esqueci a senha"). Faça isso nos projetos de
+  teste e da loja.
 - Primeira pessoa dona: crie a conta em Authentication > Users, com Auto Confirm User, e rode no editor SQL
   do Supabase:
   `select privado.tornar_dono('email@exemplo.com');`

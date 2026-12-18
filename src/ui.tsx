@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
-import { fotoUrl, msgErro, type Aviso, type Bolsa, type Cliente, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
+import { fotoUrl, msgErro, type Aviso, type Bolsa, type Cliente, type ContaCliente, type Encomenda, type Grade, type Loja, type Perfil, type Produto } from './lib'
 
 export type Item = { produto_id: string; qtd: string; preco: string }
 export type Ctx = {
-  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; grades: Grade[]; clientes: Cliente[]; avisos: Aviso[]; versao: number
+  perfil: Perfil; loja: Loja; produtos: Produto[]; encomendas: Encomenda[]; bolsas: Bolsa[]; grades: Grade[]; clientes: Cliente[]; avisos: Aviso[]; contasPendentes: ContaCliente[]; versao: number
   dono: boolean; vende: boolean
   recarregar: () => Promise<void>; recarregarLoja: () => Promise<void>; avisar: (m: string) => void
   carrinho: Item[]; setCarrinho: (f: (c: Item[]) => Item[]) => void; vender: (p: Produto) => void

@@ -91,6 +91,16 @@
 @media(prefers-reduced-motion:reduce){.vt-banner{animation:none}}
 @media(min-width:800px){.vt-banner{min-height:320px}.vt-banner-texto{padding:36px 56px 48px}.vt-bolinhas{left:56px;bottom:12px}}
 
+/* Minha conta: a gaveta reaproveita .vt-gaveta; as listas daqui não têm foto. */
+.vt-conta-corpo{flex:1;overflow-y:auto;padding:16px;display:grid;gap:18px;align-content:start}
+.vt-conta-form,.vt-gaveta .vt-conta-form{display:grid;gap:12px;padding:0}
+.vt-conta-form .erro{color:var(--zero);min-height:0}.vt-conta-form .erro:empty{display:none}
+.vt-conta-bloco{display:grid;gap:6px}.vt-conta-bloco h3{font-size:1rem}
+.vt-gaveta .vt-conta-bloco ul{flex:none;overflow:visible;padding:0}
+.vt-gaveta .vt-conta-bloco li{grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.vt-gaveta>.vt-gaveta-corpo>footer button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.vt-contato svg{margin-right:2px}
+
 /* Avise-me: pedido de aviso para tamanho esgotado. */
 .vt-avise{display:grid;gap:10px;margin-top:6px;padding:14px;border:1px solid var(--risco);border-radius:14px;background:var(--papel)}
 .vt-avise h2{font-size:1rem}.vt-avise h2:focus{outline:none}
