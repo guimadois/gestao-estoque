@@ -72,3 +72,21 @@
 
 @media(min-width:800px){.vt main{padding-top:28px}.vt-peca{grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:36px}.vt-faixa>.vt-card{width:200px}.vt-grade{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
 @media(max-width:480px){.vt-contato{padding:0 10px;font-size:.85rem}}
+
+/* Banners rotativos: degradê escuro à esquerda, texto em maiúsculas, foto à direita. */
+.vt-banners{position:relative;margin-bottom:28px}
+.vt-banner{position:relative;display:flex;align-items:center;min-height:240px;border-radius:18px;overflow:hidden;background:#1d1a17;color:#fff;animation:vt-entra .5s}
+.vt-banner img{position:absolute;inset:0 0 0 auto;width:70%;height:100%;object-fit:cover}
+.vt-banner::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#1d1a17 28%,rgb(29 26 23/.75) 52%,transparent 90%)}
+.vt-banner-texto{position:relative;z-index:2;display:grid;gap:10px;justify-items:start;max-width:min(560px,75%);padding:28px 24px 40px}
+.vt-banner h2{font-family:var(--titulo);font-size:clamp(1.5rem,4.5vw,2.8rem);line-height:1.05;letter-spacing:-.02em;text-transform:uppercase}
+.vt-banner p{font-size:clamp(.95rem,2vw,1.1rem);opacity:.9}
+.vt .vt-banner-botao{display:inline-flex;align-items:center;min-height:44px;padding:0 24px;border-radius:99px;background:#fff;color:#1d1a17;font-weight:700;text-decoration:none}
+.vt .vt-banner-botao:hover{background:#f0e9e2}
+.vt-bolinhas{position:absolute;left:24px;bottom:6px;z-index:3;display:flex}
+.vt-bolinhas button{width:28px;height:28px;padding:0;border:0;background:none;display:grid;place-items:center;min-height:0}
+.vt-bolinhas button::after{content:"";width:10px;height:10px;border-radius:99px;background:rgb(255 255 255/.5)}
+.vt-bolinhas button[aria-current=true]::after{background:#fff;width:22px}
+@keyframes vt-entra{from{opacity:.4}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.vt-banner{animation:none}}
+@media(min-width:800px){.vt-banner{min-height:320px}.vt-banner-texto{padding:36px 56px 48px}.vt-bolinhas{left:56px;bottom:12px}}
