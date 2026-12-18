@@ -14,6 +14,12 @@ async function sessao(fn) {
   try {
     await c.query('begin')
     return await fn({
+      // Savepoint: o erro de uma consulta não aborta a transação inteira.
+      nega: async (quem, erro, sql) => {
+        await c.query('savepoint s'); await c.query('reset role'); if (quem === 'anonimo') await c.query('set local role anon')
+        await assert.rejects(c.query(sql), e => e.code === erro)
+        await c.query('rollback to savepoint s')
+      },
       admin: async (sql, args = []) => { await c.query('reset role'); return (await c.query(sql, args)).rows },
       anonimo: async (sql, args = []) => { await c.query('reset role'); await c.query(`set local role anon`); return (await c.query(sql, args)).rows },
     })
@@ -41,7 +47,7 @@ test('vitrine mostra só peças marcadas e com foto, um item por cor, sem dados 
 }))
 
 test('anônimo não lê a tabela de peças, mas chama a vitrine', () => sessao(async s => {
-  await assert.rejects(s.anonimo('select * from produtos'), e => e.code === '42501')
+  await s.nega('anonimo', '42501', 'select * from produtos')
   await s.anonimo('select public.vitrine()')
 }))
 
@@ -53,6 +59,6 @@ test('peça arquivada sai da vitrine', () => sessao(async s => {
 }))
 
 test('WhatsApp só aceita número válido', () => sessao(async s => {
-  await assert.rejects(s.admin(`update loja set whatsapp = 'abc' where id = 1`), e => e.code === '23514')
+  await s.nega('admin', '23514', `update loja set whatsapp = 'abc' where id = 1`)
   await s.admin(`update loja set whatsapp = '5511912345678' where id = 1`)
 }))
