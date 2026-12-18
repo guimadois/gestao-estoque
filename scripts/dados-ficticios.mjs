@@ -12,7 +12,7 @@ export async function carregarDados(sb, senha) {
   const dia = n => new Date(Date.now() - n * 864e5).toISOString()
 
   await entrar('dono')
-  await rpc('salvar_loja', { p_nome: 'Loja de Teste', p_cor: '#2346c7', p_logo: '' })
+  await rpc('salvar_loja', { p_nome: 'Loja de Teste', p_cor: '#2346c7', p_logo: '', p_whatsapp: '' })
   const MODELOS = [['Legging cós alto', 'Vida Fit', 'Fitness', 49, 119.9], ['Top nadador', 'Vida Fit', 'Fitness', 28, 69.9], ['Vestido midi canelado', 'Aurora', 'Vestidos', 72, 189.9], ['Camiseta básica algodão', 'Aurora', 'Camisetas', 22, 59.9]]
   let n = 0
   for (const [nome, marca, categoria, custo, preco] of MODELOS) {

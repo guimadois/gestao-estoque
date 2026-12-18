@@ -50,16 +50,17 @@ function Equipe() {
 
 function LojaForm() {
   const { loja, recarregarLoja, avisar } = useApp()
-  const [nome, setNome] = useState(loja.nome), [cor, setCor] = useState(loja.cor), [logo, setLogo] = useState(loja.logo), [arq, setArq] = useState<File | null>(null)
+  const [nome, setNome] = useState(loja.nome), [cor, setCor] = useState(loja.cor), [logo, setLogo] = useState(loja.logo), [whats, setWhats] = useState(loja.whatsapp || ''), [arq, setArq] = useState<File | null>(null)
   const [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
   async function salvar() {
     setErro('')
     if (!nome.trim()) return setErro('Informe o nome da loja.')
+    if (whats.trim() && !/^\d{10,15}$/.test(whats.replace(/\D/g, ''))) return setErro('Confira o WhatsApp: DDD e número, com 10 a 15 dígitos.')
     setOcupado(true)
-    try { const l = arq ? await enviarFoto(arq) : logo; await rpc('salvar_loja', { p_nome: nome, p_cor: cor, p_logo: l || '' }); setLogo(l); setArq(null); await recarregarLoja(); avisar('Loja salva') } catch (e) { setErro(msgErro(e)) } finally { setOcupado(false) }
+    try { const l = arq ? await enviarFoto(arq) : logo; await rpc('salvar_loja', { p_nome: nome, p_cor: cor, p_logo: l || '', p_whatsapp: whats }); setLogo(l); setArq(null); await recarregarLoja(); avisar('Loja salva') } catch (e) { setErro(msgErro(e)) } finally { setOcupado(false) }
   }
   return <section><h2>Loja</h2><div className="campos"><Campo label="Nome"><input value={nome} maxLength={80} onChange={e => setNome(e.target.value)} /></Campo><Campo label="Cor"><input type="color" value={cor} onChange={e => setCor(e.target.value)} /></Campo>
-    <Campo label="Logo" largo><input type="file" accept="image/*" onChange={e => setArq(e.target.files?.[0] || null)} /></Campo></div>
+    <Campo label="WhatsApp da loja (vitrine)"><input type="tel" value={whats} maxLength={20} placeholder="(11) 91234-5678" onChange={e => setWhats(e.target.value)} /></Campo><Campo label="Logo" largo><input type="file" accept="image/*" onChange={e => setArq(e.target.files?.[0] || null)} /></Campo></div>
     {logo && <button className="leve" onClick={() => setLogo(null)}>Remover logo</button>}<p className="erro" role="alert">{erro}</p><button className="forte" disabled={ocupado} onClick={salvar}>Salvar loja</button></section>
 }
 

@@ -135,11 +135,12 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
   const [foto, setFoto] = useState<string | null>(o?.foto || null)
   const [arquivo, setArquivo] = useState<File | null>(null)
   const [naCor, setNaCor] = useState(true)
+  const [naVitrine, setNaVitrine] = useState(o?.na_vitrine ?? false)
   const [excluir, setExcluir] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   // Os tamanhos desta mesma cor, para trocar sem fechar a janela.
   const irmas = peca ? produtos.filter(p => p.nome === peca.nome && p.marca === peca.marca && p.cor === peca.cor).sort((a, b) => compararTam(a.tamanho, b.tamanho)) : []
-  const mudou = arquivo !== null || foto !== (o?.foto || null) || (Object.keys(inicio) as (keyof typeof f)[]).some(k => f[k] !== inicio[k])
+  const mudou = arquivo !== null || naVitrine !== (o?.na_vitrine ?? false) || foto !== (o?.foto || null) || (Object.keys(inicio) as (keyof typeof f)[]).some(k => f[k] !== inicio[k])
   function trocarTam(id: string) {
     const p = irmas.find(x => x.id === id)
     if (!p || p.id === peca?.id) return
@@ -170,7 +171,7 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
       if (variacoes.some(v => Number.isNaN(inteiro(v.qtd || '0')))) parar('As quantidades precisam ser números inteiros.')
     }
     const nova = arquivo ? await enviarFoto(arquivo) : foto
-    const dados = { ...f, minimo, custo, preco, foto: nova || '' }
+    const dados = { ...f, minimo, custo, preco, foto: nova || '', na_vitrine: naVitrine }
     try {
       if (peca) await rpc('editar_produto', { p_id: peca.id, p_dados: dados, p_foto_na_cor: naCor && (nova || '') !== (peca.foto || '') })
       else {
@@ -227,6 +228,7 @@ function PecaForm({ peca, base, fechar, abrir }: { peca?: Produto; base?: Produt
       <Campo label="Fornecedor"><input {...campo('fornecedor')} maxLength={80} /></Campo>
       <Campo label="Foto" largo><input type="file" accept="image/*" onChange={e => setArquivo(e.target.files?.[0] || null)} /></Campo>
       {foto && !arquivo && <div className="largo linha"><Foto foto={foto} p /><button type="button" onClick={() => setFoto(null)}>Remover foto</button></div>}
+      <label className="largo check"><input type="checkbox" checked={naVitrine} onChange={e => setNaVitrine(e.target.checked)} /> Mostrar na vitrine pública{peca && ' (vale para todos os tamanhos desta cor)'}. Só aparece com foto.</label>
       {peca && <label className="largo check"><input type="checkbox" checked={naCor} onChange={e => setNaCor(e.target.checked)} /> Usar a mudança de foto em todos os tamanhos desta cor</label>}
     </div>
     <p className="dica">{!peca && `Serão criadas ${n} ${n === 1 ? 'variação' : 'variações'}, ${pecas} ${pecas === 1 ? 'peça' : 'peças'}. `}{!Number.isNaN(lucro) && `Lucro por peça: ${brl(lucro)}`}</p>
@@ -240,10 +242,10 @@ function NovoTamanho({ peca, existentes, voltar, fechar }: { peca: Produto; exis
   async function salvar() {
     if (!tam) parar('Escolha o tamanho.')
     if (!(inteiro(qtd) > 0)) parar('Informe a quantidade: um número inteiro maior que zero.')
-    const { nome, marca, categoria, colecao, cor, minimo, preco, custo, fornecedor, local, foto } = peca
+    const { nome, marca, categoria, colecao, cor, minimo, preco, custo, fornecedor, local, foto, na_vitrine } = peca
     const sku = gerarSku(nome, cor, tam, new Set(produtos.map(p => p.sku)))
     // Tamanho repetido é recusado pelo índice único do banco.
-    await rpc('cadastrar_produtos', { p_dados: { nome, marca, categoria, colecao, minimo, preco, custo, fornecedor, local, foto: foto || '' },
+    await rpc('cadastrar_produtos', { p_dados: { nome, marca, categoria, colecao, minimo, preco, custo, fornecedor, local, foto: foto || '', na_vitrine },
       p_variacoes: [{ cor, tamanho: tam, sku, qtd: inteiro(qtd) }] })
     avisar('Tamanho adicionado'); fechar(); recarregar()
   }

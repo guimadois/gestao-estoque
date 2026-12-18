@@ -15,7 +15,7 @@ import { Financeiro } from './Financeiro'
 import { Gastos } from './Gastos'
 import { Ajustes } from './Ajustes'
 
-const PADRAO: Loja = { nome: 'Gestão de estoque', cor: '#2346c7', logo: null }
+const PADRAO: Loja = { nome: 'Gestão de estoque', cor: '#2346c7', logo: null, whatsapp: null }
 
 function textoSobre(hex: string) {
   const [r, g, b] = [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
@@ -30,7 +30,7 @@ export default function App() {
   const [loja, setLoja] = useState<Loja>(PADRAO)
 
   const recarregarLoja = useCallback(async () => {
-    const { data } = await sb.from('loja').select('nome,cor,logo').single()
+    const { data } = await sb.from('loja').select('nome,cor,logo,whatsapp').single()
     if (data) setLoja(data)
   }, [])
   useEffect(() => {

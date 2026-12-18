@@ -4,11 +4,11 @@ export const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.en
 
 export type Papel = 'admin' | 'dono' | 'vendedor' | 'leitor'
 export type Perfil = { id: string; nome: string; papel: Papel; ativo: boolean; trocar_senha?: boolean }
-export type Loja = { nome: string; cor: string; logo: string | null }
+export type Loja = { nome: string; cor: string; logo: string | null; whatsapp: string | null }
 export type Produto = {
   id: string; nome: string; marca: string; categoria: string; colecao: string; cor: string; tamanho: string
   sku: string; qtd: number; minimo: number; preco: number; local: string; foto: string | null
-  arquivado: boolean; em_condicional: number; custo?: number; fornecedor?: string
+  arquivado: boolean; na_vitrine: boolean; em_condicional: number; custo?: number; fornecedor?: string
 }
 export type Grade = { id: string; nome: string; tamanhos: string[] }
 export type Cliente = { id: string; nome: string; telefone: string | null; cpf: string | null; email: string | null; excluido: boolean; criado_em: string }
