@@ -987,3 +987,41 @@ test('dois recebimentos do total ao mesmo tempo: só um passa', async () => {
   assert.equal(r.filter(x => x === 'ok').length, 1, r.join(' | '))
   assert.equal((await pool.query('select sum(valor)::float t from recebimentos where venda_id=$1', [v])).rows[0].t, 200)
 })
+
+// ---------- Banners da vitrine ----------
+const BANNER = 'select salvar_banner($1,$2)'
+const dadosBanner = o => JSON.stringify({ foto: 'b.jpg', titulo: 'Verão', subtitulo: 'Peças leves', botao: 'Ver vestidos', destino_tipo: 'categoria', destino_valor: 'Vestidos', ...o })
+
+test('banners: só dono mexe; anônimo vê só os ativos, em ordem e sem a tabela', () => sessao(async s => {
+  const [a, b, c] = [uuid(), uuid(), uuid()]
+  await s.como('dono', BANNER, [a, dadosBanner({ titulo: 'Primeiro' })])
+  await s.como('dono', BANNER, [b, dadosBanner({ titulo: 'Segundo', ativo: false })])
+  await s.como('dono', BANNER, [c, dadosBanner({ titulo: 'Terceiro', destino_tipo: 'todas', destino_valor: '' })])
+  for (const quem of ['vendedor', 'leitor', 'pendente', 'anonimo']) {
+    await s.nega(quem, '42501', BANNER, [uuid(), dadosBanner()])
+    await s.nega(quem, '42501', 'select ordenar_banners($1)', [[a, b, c]])
+    await s.nega(quem, '42501', 'select excluir_banner($1)', [a])
+    assert.equal((quem === 'anonimo' ? 0 : (await s.como(quem, 'select * from banners')).length), 0)
+  }
+  await s.nega('anonimo', '42501', 'select * from banners')
+  assert.equal((await s.como('dono', 'select * from banners')).length >= 3, true)
+  const ver = async () => (await s.como('anonimo', 'select vitrine() as v'))[0].v.banners.map(x => x.titulo)
+  assert.deepEqual(await ver(), ['Primeiro', 'Terceiro'])
+  assert.deepEqual(Object.keys((await s.como('anonimo', 'select vitrine() as v'))[0].v.banners[0]).sort(),
+    ['botao', 'destino_tipo', 'destino_valor', 'foto', 'id', 'subtitulo', 'titulo'])
+  // Reordenar: a ordem da lista vale; ativar o segundo e passar ao topo.
+  const todos = (await s.como('admin', 'select id from banners order by ordem, id')).map(r => r.id).filter(i => ![a, b, c].includes(i))
+  await s.como('dono', BANNER, [b, dadosBanner({ titulo: 'Segundo', ativo: true })])
+  await s.como('dono', 'select ordenar_banners($1)', [[c, b, a, ...todos]])
+  assert.deepEqual((await ver()).slice(0, 3), ['Terceiro', 'Segundo', 'Primeiro'])
+  await s.como('dono', 'select excluir_banner($1)', [b])
+  assert.equal((await ver()).includes('Segundo'), false)
+}))
+
+test('banner recusa dado inválido e lista de ordem incompleta', () => sessao(async s => {
+  await s.nega('dono', /título/, BANNER, [uuid(), dadosBanner({ titulo: ' ' })])
+  await s.nega('dono', /foto/, BANNER, [uuid(), dadosBanner({ foto: '' })])
+  await s.nega('dono', /Destino/, BANNER, [uuid(), dadosBanner({ destino_tipo: 'site' })])
+  await s.nega('dono', /categoria ou a coleção/, BANNER, [uuid(), dadosBanner({ destino_valor: '' })])
+  await s.nega('dono', /mudou/, 'select ordenar_banners($1)', [[uuid()]])
+}))

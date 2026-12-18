@@ -4,6 +4,7 @@ export type Situacao = 'disponivel' | 'ultimas' | 'esgotado'
 export type Tamanho = { tamanho: string; preco: number; situacao: Situacao }
 export type Peca = { nome: string; marca: string; cor: string; categoria: string; colecao: string; foto: string; tamanhos: Tamanho[]; slug: string }
 export type LojaPublica = { nome: string; cor: string; logo: string | null; whatsapp: string | null }
+export type Banner = { id: string; foto: string; titulo: string; subtitulo: string; botao: string; destino_tipo: 'categoria' | 'colecao' | 'todas'; destino_valor: string }
 export type Linha = { slug: string; tamanho: string; qtd: number }
 export type LinhaCompleta = Linha & { peca: Peca; preco: number }
 
@@ -32,6 +33,9 @@ export function prepararPecas(brutas: Bruta[]): Peca[] {
     return { ...p, slug, tamanhos: [...p.tamanhos].sort((x, y) => compararTamanho(x.tamanho, y.tamanho)) }
   })
 }
+
+/** Para onde o botão do banner leva. */
+export const hrefBanner = (b: Banner) => b.destino_tipo === 'todas' ? '/vitrine/ver-tudo' : `/vitrine/ver-tudo?${b.destino_tipo}=${encodeURIComponent(b.destino_valor)}`
 
 export const rotuloTamanho = (t: string) => t || 'Único'
 export const precoInicial = (p: Peca) => Math.min(...p.tamanhos.map(t => t.preco))

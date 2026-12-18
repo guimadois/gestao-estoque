@@ -4,13 +4,14 @@ import { brl, fotoUrl, sb } from '../lib'
 import {
   adicionar, categoriaDe, compararTamanho, completar, esgotada, filtrar, gravarCarrinho, lerCarrinho, linkWhats, mensagemContato, mensagemPedido, mudarQtd, numeroWhats,
   prepararPecas, quantidade, remover, rotuloTamanho, SEM_FILTROS, situacaoDe, textoPreco, total, ultimas, valores,
-  type Filtros, type Linha, type LojaPublica, type Peca,
+  type Banner, type Filtros, type Linha, type LojaPublica, type Peca,
 } from './dados'
+import Banners from './Banners'
 import { AviseMe, MinhaConta } from './ganchos'
 import NaoEncontrada from './NaoEncontrada'
 import './vitrine.css'
 
-type Ctx = { loja: LojaPublica; pecas: Peca[]; ir: (href: string) => void; adicionarAoCarrinho: (slug: string, tamanho: string) => void; avisar: (m: string) => void }
+type Ctx = { loja: LojaPublica; pecas: Peca[]; banners: Banner[]; ir: (href: string) => void; adicionarAoCarrinho: (slug: string, tamanho: string) => void; avisar: (m: string) => void }
 const VitrineCtx = createContext<Ctx>(null!)
 const useVitrine = () => useContext(VitrineCtx)
 
@@ -33,7 +34,7 @@ function A({ href, children, ...resto }: { href: string; children: ReactNode; cl
 }
 
 export default function Vitrine() {
-  const [dados, setDados] = useState<{ loja: LojaPublica; pecas: Peca[] } | null>(null)
+  const [dados, setDados] = useState<{ loja: LojaPublica; banners: Banner[]; pecas: Peca[] } | null>(null)
   const [erro, setErro] = useState(false)
   const [rota, ir] = useRota()
   const [carrinho, setCarrinho] = useState<Linha[]>(lerCarrinho)
@@ -45,7 +46,7 @@ export default function Vitrine() {
     setErro(false)
     const { data, error } = await sb.rpc('vitrine')
     if (error || !data) return setErro(true)
-    setDados({ loja: data.loja, pecas: prepararPecas(data.pecas) })
+    setDados({ loja: data.loja, banners: data.banners ?? [], pecas: prepararPecas(data.pecas) })
   }, [])
   useEffect(() => { carregar() }, [carregar])
   useEffect(() => { if (dados) document.title = dados.loja.nome }, [dados])
@@ -59,7 +60,7 @@ export default function Vitrine() {
   if (erro) return <div className="vt vt-centro"><p>Não foi possível carregar a vitrine. Verifique a internet.</p><button className="forte" onClick={carregar}>Tentar de novo</button></div>
   if (!dados) return <div className="vt vt-centro" role="status">Carregando…</div>
 
-  const { loja, pecas } = dados
+  const { loja, pecas, banners } = dados
   const linhas = completar(carrinho, pecas)
   const caminho = rota.caminho.split('/').slice(2) // depois de /vitrine
   let pagina: ReactNode
@@ -69,7 +70,7 @@ export default function Vitrine() {
   else if (caminho.length === 2 && caminho[0] === 'p') pagina = <PaginaPeca slug={decodeURIComponent(caminho[1])} />
   else pagina = <NaoEncontrada />
 
-  return <VitrineCtx.Provider value={{ loja, pecas, ir, adicionarAoCarrinho, avisar }}>
+  return <VitrineCtx.Provider value={{ loja, pecas, banners, ir, adicionarAoCarrinho, avisar }}>
     <div className="vt" style={{ '--marca': loja.cor } as React.CSSProperties}>
       <Topo itens={quantidade(linhas)} abrir={() => setAberto(true)} />
       <main>{pagina}</main>
@@ -103,10 +104,11 @@ function Card({ p }: { p: Peca }) {
 }
 
 function Inicio() {
-  const { pecas } = useVitrine()
-  if (!pecas.length) return <p className="vt-vazio">Ainda não há peças na vitrine. Volte em breve!</p>
+  const { pecas, banners, ir } = useVitrine()
+  const topo = <Banners banners={banners} ir={ir} />
+  if (!pecas.length) return <>{topo}<p className="vt-vazio">Ainda não há peças na vitrine. Volte em breve!</p></>
   const categorias = valores(pecas.map(categoriaDe))
-  return <>{categorias.map(c => {
+  return <>{topo}{categorias.map(c => {
     const doGrupo = pecas.filter(p => categoriaDe(p) === c)
     return <section key={c} className="vt-secao">
       <div className="vt-cabeca"><h2>{c}</h2><A href={`/vitrine/ver-tudo?categoria=${encodeURIComponent(c)}`}>Ver tudo</A></div>
@@ -118,7 +120,7 @@ function Inicio() {
 function VerTudo({ busca }: { busca: string }) {
   const { pecas } = useVitrine()
   const inicial = new URLSearchParams(busca)
-  const [f, setF] = useState<Filtros>({ ...SEM_FILTROS, categoria: inicial.get('categoria') || '', q: inicial.get('q') || '' })
+  const [f, setF] = useState<Filtros>({ ...SEM_FILTROS, categoria: inicial.get('categoria') || '', colecao: inicial.get('colecao') || '', q: inicial.get('q') || '' })
   const [limite, setLimite] = useState(POR_PAGINA)
   const mudar = (k: keyof Filtros, v: string) => { setF({ ...f, [k]: v }); setLimite(POR_PAGINA) }
   const lista = useMemo(() => filtrar(pecas, f), [pecas, f])
@@ -127,7 +129,7 @@ function VerTudo({ busca }: { busca: string }) {
   const tamanhos = [...new Set(pecas.flatMap(p => p.tamanhos.map(t => t.tamanho)))].sort(compararTamanho)
   const filtrado = Object.values(f).some(Boolean)
   return <section className="vt-secao">
-    <h1>{f.categoria || 'Todas as peças'}</h1>
+    <h1>{f.categoria || f.colecao || 'Todas as peças'}</h1>
     <div className="vt-filtros">
       <label className="vt-busca"><Search aria-hidden="true" /><input type="search" aria-label="Buscar pelo nome" placeholder="Buscar pelo nome" value={f.q} onChange={e => mudar('q', e.target.value)} /></label>
       {opcoes('categoria', 'Categoria', valores(pecas.map(categoriaDe)))}

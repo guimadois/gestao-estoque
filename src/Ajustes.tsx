@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { baixar, enviarFoto, hoje, inteiro, msgErro, PAPEIS, rpc, sb, type Grade, type Papel, type Perfil } from './lib'
 import { CamposSenha, gravarSenha, texto } from './Entrar'
 import { Campo, Janela, parar, Titulo, useApp } from './ui'
+import { Banners } from './AjustesBanners'
 
 export function Ajustes() {
   const { perfil, dono } = useApp()
   const [senha, setSenha] = useState(false)
   return <>
     <Titulo>{dono ? 'Ajustes' : 'Conta'}</Titulo>
-    <div className="quadros">{dono && <><Equipe /><LojaForm /><Grades /><Copia /></>}
+    <div className="quadros">{dono && <><Equipe /><LojaForm /><Banners /><Grades /><Copia /></>}
       <section><h2>Sua conta</h2><p>{perfil.nome}, {PAPEIS[perfil.papel].toLowerCase()}</p><div className="linha"><button onClick={() => setSenha(true)}>Trocar senha</button><button onClick={() => sb.auth.signOut()}>Sair</button></div></section></div>
     {senha && <TrocarSenha fechar={() => setSenha(false)} />}
   </>
