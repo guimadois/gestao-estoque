@@ -11,6 +11,7 @@ export type Produto = {
   arquivado: boolean; na_vitrine: boolean; em_condicional: number; custo?: number; fornecedor?: string
 }
 export type Grade = { id: string; nome: string; tamanhos: string[] }
+export type Aviso = { id: string; nome_peca: string; marca: string; cor: string; tamanho: string; cliente_nome: string; telefone: string; criado_em: string; avisado_em: string | null }
 export type Cliente = { id: string; nome: string; telefone: string | null; cpf: string | null; email: string | null; excluido: boolean; criado_em: string }
 export type Encomenda = {
   id: string; produto_id: string | null; marca: string; nome: string; cor: string; tamanho: string; qtd: number
