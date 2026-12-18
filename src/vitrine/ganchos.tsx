@@ -14,7 +14,7 @@ export function AviseMe({ peca, tamanhos }: { peca: Peca; tamanhos: string[] }) 
   const [enviado, setEnviado] = useState<string | null>(null)
   const { conta } = useConta()
   // Com a cliente logada, nome e telefone já vêm preenchidos (ela pode trocar).
-  useEffect(() => { if (conta) { setNome(n => n || conta.nome); setTel(t => t || conta.telefone) } }, [conta])
+  useEffect(() => { if (conta) { setNome(n => n || conta.nome); setTel(t => t || conta.telefone || '') } }, [conta])
   // Outra peça ou outra cor: o formulário recomeça (nome e telefone ficam, para pedir vários tamanhos).
   useEffect(() => { setAberto(false); setEnviado(null); setErro(''); setTam(tamanhos[0] ?? '') }, [peca.slug]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (aberto) titulo.current?.focus() }, [aberto])

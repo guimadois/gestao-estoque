@@ -134,10 +134,10 @@ function Cadastro() {
 
 function Dados({ c }: { c: MinhaContaDados }) {
   const { recarregar } = useConta()
-  const [nome, setNome] = useState(c.nome), [tel, setTel] = useState(c.telefone), [cpf, setCpf] = useState(c.cpf ?? '')
+  const [nome, setNome] = useState(c.nome), [tel, setTel] = useState(c.telefone ?? ''), [cpf, setCpf] = useState(c.cpf ?? '')
   const [erro, setErro] = useState(''), [ok, setOk] = useState(false), [ocupado, setOcupado] = useState(false)
   // A conta pode mudar por fora (a equipe liga ao cadastro): o formulário acompanha.
-  useEffect(() => { setNome(c.nome); setTel(c.telefone); setCpf(c.cpf ?? '') }, [c.nome, c.telefone, c.cpf])
+  useEffect(() => { setNome(c.nome); setTel(c.telefone ?? ''); setCpf(c.cpf ?? '') }, [c.nome, c.telefone, c.cpf])
   async function salvar(e: FormEvent) {
     e.preventDefault()
     if (ocupado) return
