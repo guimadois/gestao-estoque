@@ -30,6 +30,12 @@ const ESTRAGOS = [
   ['venda cancelada recebe', 'public.receber_venda', 'if v.estornada_em is not null then', 'if false then', /not ok .*venda cancelada devolve/],
   ['vendedor desfaz recebimento', 'public.desfazer_recebimento', `perform privado.exigir('dono');`, 'null;', /not ok .*só dono e admin desfazem/],
   ['reenvio recebe de novo', 'public.receber_venda', 'if v_outra = p_venda then return p_id; end if;', '', /not ok .*reenviar não recebe/],
+  ['cliente da vitrine ganha perfil', 'privado.novo_usuario', "if new.raw_user_meta_data->>'conta' = 'cliente' then return new; end if;", '', /not ok .*conta de cliente não tem perfil/],
+  ['conta liga a cliente sem conferir telefone', 'privado.ligar_conta', 'privado.contato_em_uso(null, c.telefone, c.cpf)', 'false', /not ok .*telefone ou CPF já cadastrados/],
+  ['leitor liga conta a cliente', 'public.vincular_conta', `perform privado.exigir('dono', 'vendedor');`, 'null;', /not ok .*telefone ou CPF já cadastrados/],
+  ['cliente edita para telefone de outra', 'public.salvar_minha_conta', 'if privado.contato_em_uso(v_ativo, d.telefone, d.cpf) then', 'if false then', /not ok .*editar os dados/],
+  ['histórico mostra venda estornada', 'public.minha_conta', 'where cliente_id = cl.id and estornada_em is null', 'where cliente_id = cl.id', /not ok .*histórico:/],
+  ['histórico mostra encomenda recebida', 'public.minha_conta', "e.status <> 'recebido'", 'true', /not ok .*histórico:/],
 ]
 const c = new pg.Client({ connectionString: url })
 await c.connect()

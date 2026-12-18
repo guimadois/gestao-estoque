@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Bell } from 'lucide-react'
 import { sb } from '../lib'
 import { rotuloTamanho, type Peca } from './dados'
+import { MinhaContaPainel, useConta } from './Conta'
 
 // Pontos de extensão da vitrine. Cada issue futura troca o corpo de um destes componentes.
 
@@ -11,6 +12,9 @@ export function AviseMe({ peca, tamanhos }: { peca: Peca; tamanhos: string[] }) 
   const [aberto, setAberto] = useState(false), [tam, setTam] = useState(tamanhos[0] ?? ''), [nome, setNome] = useState('')
   const [tel, setTel] = useState(''), [ok, setOk] = useState(false), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
   const [enviado, setEnviado] = useState<string | null>(null)
+  const { conta } = useConta()
+  // Com a cliente logada, nome e telefone já vêm preenchidos (ela pode trocar).
+  useEffect(() => { if (conta) { setNome(n => n || conta.nome); setTel(t => t || conta.telefone) } }, [conta])
   // Outra peça ou outra cor: o formulário recomeça (nome e telefone ficam, para pedir vários tamanhos).
   useEffect(() => { setAberto(false); setEnviado(null); setErro(''); setTam(tamanhos[0] ?? '') }, [peca.slug]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (aberto) titulo.current?.focus() }, [aberto])
@@ -46,4 +50,4 @@ export function AviseMe({ peca, tamanhos }: { peca: Peca; tamanhos: string[] }) 
 }
 
 /** Issue "Minha conta": link no cabeçalho, ao lado do carrinho. */
-export function MinhaConta() { return null }
+export function MinhaConta() { return <MinhaContaPainel /> }
