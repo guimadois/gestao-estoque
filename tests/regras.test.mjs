@@ -1025,3 +1025,19 @@ test('banner recusa dado inválido e lista de ordem incompleta', () => sessao(as
   await s.nega('dono', /categoria ou a coleção/, BANNER, [uuid(), dadosBanner({ destino_valor: '' })])
   await s.nega('dono', /mudou/, 'select ordenar_banners($1)', [[uuid()]])
 }))
+
+// Avise-me (#57): a lista tem nome e telefone da cliente.
+test('lista de avise-me: só dono e vendedor leem, marcam e excluem', () => sessao(async s => {
+  await s.como('admin', `insert into produtos (nome, marca, cor, tamanho, sku, qtd, minimo, preco, local, foto, na_vitrine) values ('Avise', 'M', 'Azul', 'G', $1, 0, 1, 10, '', 'a.jpg', true)`, [uuid()])
+  await s.como('anonimo', 'select pedir_aviso($1,$2,$3,$4,$5,$6,true)', ['Avise', 'M', 'Azul', 'G', 'Ana', '11912345678'])
+  for (const quem of ['dono', 'vendedor', 'mantenedor']) assert.equal((await s.como(quem, 'select * from avisos')).length, 1)
+  for (const quem of ['leitor', 'pendente']) assert.equal((await s.como(quem, 'select * from avisos')).length, 0)
+  await s.nega('anonimo', '42501', 'select * from avisos')
+  const [{ id }] = await s.como('admin', 'select id from avisos')
+  await s.nega('leitor', /permissão/, 'select marcar_aviso($1, true)', [id])
+  await s.nega('leitor', /permissão/, 'select excluir_aviso($1)', [id])
+  await s.como('vendedor', 'select marcar_aviso($1, true)', [id])
+  assert.ok((await s.como('dono', 'select avisado_em from avisos'))[0].avisado_em)
+  await s.como('vendedor', 'select excluir_aviso($1)', [id])
+  assert.equal((await s.como('dono', 'select * from avisos')).length, 0)
+}))

@@ -90,3 +90,13 @@
 @keyframes vt-entra{from{opacity:.4}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.vt-banner{animation:none}}
 @media(min-width:800px){.vt-banner{min-height:320px}.vt-banner-texto{padding:36px 56px 48px}.vt-bolinhas{left:56px;bottom:12px}}
+
+/* Avise-me: pedido de aviso para tamanho esgotado. */
+.vt-avise{display:grid;gap:10px;margin-top:6px;padding:14px;border:1px solid var(--risco);border-radius:14px;background:var(--papel)}
+.vt-avise h2{font-size:1rem}.vt-avise h2:focus{outline:none}
+.vt-avise>button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.vt-avise-form{display:grid;gap:12px}
+.vt-campo{display:grid;gap:5px;font-size:.92rem}.vt-campo>span{font-weight:600}
+.vt-consente{display:flex;gap:10px;align-items:flex-start;font-size:.88rem;color:var(--cinza)}.vt-consente input{width:24px;height:24px;margin:0;flex:none}
+.vt-avise .erro{color:var(--zero);min-height:0}.vt-avise .erro:empty{display:none}
+.vt-ok{padding:10px 12px;border-radius:10px;background:var(--rebaixo)}
